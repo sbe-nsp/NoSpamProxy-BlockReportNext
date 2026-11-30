@@ -154,16 +154,25 @@ Assert-True ($results.Count -eq 4 -and $script:requests -eq 3) "Different entiti
 function Get-NspMalwareRejectEvidence { param($StartUtc, $EndUtc) return @{} }
 function Get-NspAnalysisEvidence { param($OperationType, $StartUtc, $EndUtc) return @{} }
 function Get-NspObservedUrlCounts { param($StartUtc, $EndUtc) return @{} }
+function Get-NspTlsCounts {
+    param($Direction, $StartUtc, $EndUtc)
+    $script:tlsDirections.Add($Direction)
+    return @{ Tls12 = @{ Total = 1; Ciphers = @{ TLS_A = 1 } } }
+}
 
 $script:mode = "report"
 $script:requests = 0
 $script:inconsistentActions = $false
+$script:tlsDirections = [System.Collections.Generic.List[string]]::new()
 $end = [DateTime]::UtcNow.Date
 $report = Get-NspODataPeriodReportData -StartUtc $end.AddDays(-1) -EndUtc $end
+Assert-True ($script:tlsDirections.Count -eq 0 -and $null -eq $report.TlsIncoming -and $null -eq $report.TlsOutgoing) "Default period collection must skip TLS requests."
 $filter = $report.FilterCounts["filter"]
 Assert-True ($filter.Total -eq 100005 -and $filter.PositiveScl -eq 100002 -and $filter.Scl["(null)"] -eq 3) "Aggregated filter event counts must preserve their meaning."
 Assert-True ($report.ActionCounts["malwareScan|RejectPermanent"] -eq 5 -and $report.ActionUniqueMessages["malwareScan|RejectPermanent"] -eq 1 -and $report.ActionUnattributedEvents["malwareScan|RejectPermanent"] -eq 3 -and $report.ActionUnattributedEvents["other|RejectPermanent"] -eq 4) "Aggregated action counts must preserve their meaning."
 Assert-True ($report.RecalledMessages -eq 1 -and $report.UnattributedRecallCount -eq 1) "Streamed recall groups must preserve unique and unattributed counts."
+$report = Get-NspODataPeriodReportData -StartUtc $end.AddDays(-1) -EndUtc $end -TlsReport
+Assert-True (($script:tlsDirections -join ",") -eq "Incoming,Outgoing" -and $report.TlsIncoming.Tls12.Total -eq 1 -and $report.TlsOutgoing.Tls12.Total -eq 1) "Enabled TLS must query and retain both directions."
 
 $script:inconsistentActions = $true
 $failed = $false

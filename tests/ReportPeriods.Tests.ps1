@@ -15,8 +15,9 @@ function Initialize-NspOData {
 }
 
 function Get-NspODataPeriodReportData {
-    param($StartUtc, $EndUtc)
+    param($StartUtc, $EndUtc, [switch] $TlsReport)
     $script:periodCalls++
+    $script:tlsFlags.Add([bool]$TlsReport)
     return [pscustomobject]@{ StartUtc = $StartUtc; EndUtc = $EndUtc }
 }
 
@@ -26,6 +27,7 @@ function Get-NspTopSpammers {
     return @()
 }
 
+$script:tlsFlags = [System.Collections.Generic.List[bool]]::new()
 foreach ($testCase in @(
         @{ Expected = 14; UseDefault = $true },
         @{ Expected = 1; UseDefault = $false },
@@ -51,6 +53,7 @@ foreach ($testCase in @(
     Assert-True ($script:initializations -eq 1) "Valid requests must initialize the OData connection."
     Assert-True ($script:periodCalls -eq 2) "Default reports must query both periods."
 }
+Assert-True (@($script:tlsFlags | Where-Object { $_ }).Count -eq 0) "Default reports must not request TLS in either period."
 
 $script:periodCalls = 0
 $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Days 7 -ComparisonDays 14
@@ -62,6 +65,13 @@ $script:periodCalls = 0
 $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Days 7 -NoComparison
 Assert-True ($null -eq $report.Comparison -and $script:periodCalls -eq 1) "Disabled comparison must not query a comparison period."
 Assert-True ($script:topRange.StartUtc -eq $report.Current.StartUtc) "Ranking must still use the current period."
+
+$script:tlsFlags.Clear()
+$report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -TlsReport
+Assert-True ($script:tlsFlags.Count -eq 2 -and $script:tlsFlags[0] -and $script:tlsFlags[1]) "TLS must be enabled for both comparison periods."
+$script:tlsFlags.Clear()
+$report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -TlsReport -NoComparison
+Assert-True ($script:tlsFlags.Count -eq 1 -and $script:tlsFlags[0] -and $null -eq $report.Comparison) "TLS without comparison must query only the current period."
 
 foreach ($invalid in @(0, -1)) {
     $rejected = $false

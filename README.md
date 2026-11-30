@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.2/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.2/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.2/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
-  <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten.</sub>
+  <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.2">Release 0.6.2</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.0">Release 0.7.0</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -121,7 +121,7 @@ Der Bericht umfasst zehn Bereiche. Standardmäßig vergleicht er zwei vollständ
 7. 32GUARDS Recall
 8. 32Guards DeepFile Analyzer
 9. Häufigste MIME-Typen und Status der zugehörigen Nachricht
-10. TLS-Versionen und Cipher Suites für Empfang und erfolgreiche Zustellung
+10. Optional mit `-tlsReport`: TLS-Versionen und Cipher Suites für Empfang und erfolgreiche Zustellung
 
 Zusätzlich enthält der Bericht weiterhin eine Top-10-Liste interner Empfänger dauerhaft oder temporär blockierter Nachrichten. Wo die API eine periodische Kennzahl nicht belegt, zeigt der Report `-` und erklärt die Einschränkung. Erfolgreich abgefragte Nullwerte werden als `0` dargestellt. Prozentänderungen bei einem Vergleichswert von null sind nicht berechenbar und erscheinen als `-`.
 
@@ -135,11 +135,11 @@ Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und
 
 `Policy` ist ein API-Ablehnungsgrund, der als „Richtlinie / Vorgabe“ übersetzt wird. Der Wert allein nennt weder die konkrete Regel noch die auslösende Aktion; diese lassen sich im Nachrichtentracking prüfen. `SpamOrVirus` allein belegt keinen bestätigten Malware-Fund.
 
-Die MIME-Typen und TLS-Protokollgruppen lassen sich im HTML-Bericht einzeln aufklappen und sind zunächst geschlossen. Im PDF sind ihre Details vollständig geöffnet; die Darstellung in E-Mail-Programmen hängt von deren Unterstützung für aufklappbare Bereiche ab.
+Die MIME-Typen und gegebenenfalls TLS-Protokollgruppen lassen sich im HTML-Bericht einzeln aufklappen und sind zunächst geschlossen. Im PDF sind ihre Details vollständig geöffnet; die Darstellung in E-Mail-Programmen hängt von deren Unterstützung für aufklappbare Bereiche ab.
 
 Die Zeitfilter sind UTC. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen UTC-Tage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige UTC-Tag ist ausgeschlossen. Bei unterschiedlichen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
 
-OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter- und Aktionszahlen werden auf dem Server aggregiert, Analyseoperationen sowie TLS-Daten seitenweise ausgewertet. Die TLS-Auswertung liest pro Zeitraum ausgewählte Felder aller Nachrichtentracks und erfolgreichen Zustellversuche; bei großen Datenmengen kann dies die Laufzeit erhöhen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
+OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Die API muss dafür `compute`, `cast` und `groupby` sowie die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
 
 ## Voraussetzungen
 
@@ -154,7 +154,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter- und A
 
 ## Installation
 
-Das [Anwenderpaket 0.6.2](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.6.2/NoSpamProxy-BlockReportNext-v0.6.2-build20261130.3.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.7.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.0/NoSpamProxy-BlockReportNext-v0.7.0-build20261130.4.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -212,6 +212,12 @@ Sieben Tage mit den 14 Tagen davor vergleichen oder den Vergleich ausschalten:
 ```powershell
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -ComparisonDays 14 -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -NoComparison -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
+```
+
+TLS-Auswertung für den aktuellen und, sofern aktiviert, den Vergleichszeitraum ergänzen:
+
+```powershell
+.\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -tlsReport -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
 ```
 
 Die helle oder klassische Vorlage auswählen:
@@ -331,6 +337,7 @@ Wähle die Aufgabe in der Aufgabenplanungsbibliothek aus und klicke auf **Ausfü
 | `-Days` | `14` | Anzahl vollständiger UTC-Tage im aktuellen Zeitraum; mindestens `1`. |
 | `-ComparisonDays` | Wert von `-Days` | Anzahl der unmittelbar vorhergehenden vollständigen UTC-Tage für den Vergleich; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
 | `-NoComparison` | aus | Vergleichsabfrage und Vergleichsdarstellung vollständig deaktivieren. |
+| `-tlsReport` | aus | TLS-Auswertung für Empfang und erfolgreiche Zustellung aktivieren; berücksichtigt auch den Vergleichszeitraum, sofern dieser eingeschaltet ist. |
 | `-NoSend` | aus | Bericht ohne SMTP-Versand erstellen. |
 | `-OutputPath` | nicht gesetzt | Zieldatei für HTML; nur zusammen mit `-NoSend` zulässig und dann erforderlich. |
 | `-Help` | aus | Zeigt die ausführliche Hilfe ohne API-Aufruf oder E-Mail-Versand. |
@@ -359,4 +366,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.6.2, Build 20261130.3 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.2).
+Aktuelle Version: **0.7.0, Build 20261130.4 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.0).

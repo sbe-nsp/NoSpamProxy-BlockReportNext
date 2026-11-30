@@ -4,6 +4,7 @@ $script:NspODataBaseUrl = $null
 $script:NspODataApiKey = $null
 $script:NspODataToken = $null
 $script:NspODataTokenExpiry = [DateTimeOffset]::MinValue
+$script:NspTlsCipherNames = $null
 $script:NspODataProgressEnabled = $false
 $script:NspODataProgressPeriod = ""
 
@@ -35,14 +36,15 @@ function Get-NspODataReportDataWithProgress {
         [Parameter(Mandatory = $true)][string] $ODataScriptPath,
         [Parameter(Mandatory = $true)][System.Diagnostics.Stopwatch] $Stopwatch,
         [ValidateRange(1, 2147483647)][int] $ComparisonDays = $Days,
-        [switch] $NoComparison
+        [switch] $NoComparison,
+        [switch] $TlsReport
     )
 
     if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
         throw "-NoComparison cannot be combined with -ComparisonDays."
     }
     if ($ProgressPreference -in @("SilentlyContinue", "Ignore")) {
-        $arguments = @{ BaseUrl = $BaseUrl; ApiKey = $ApiKey; Days = $Days }
+        $arguments = @{ BaseUrl = $BaseUrl; ApiKey = $ApiKey; Days = $Days; TlsReport = [bool]$TlsReport }
         if ($NoComparison) { $arguments.NoComparison = $true } else { $arguments.ComparisonDays = $ComparisonDays }
         return Get-NspODataReportData @arguments
     }
@@ -51,15 +53,15 @@ function Get-NspODataReportDataWithProgress {
     $async = $null
     try {
         [void]$worker.AddScript({
-            param($Path, $Url, $Key, $PeriodDays, $CompareDays, $SkipComparison)
+            param($Path, $Url, $Key, $PeriodDays, $CompareDays, $SkipComparison, $IncludeTls)
             $ErrorActionPreference = "Stop"
             $ProgressPreference = "Continue"
             . $Path
             $script:NspODataProgressEnabled = $true
-            $arguments = @{ BaseUrl = $Url; ApiKey = $Key; Days = $PeriodDays }
+            $arguments = @{ BaseUrl = $Url; ApiKey = $Key; Days = $PeriodDays; TlsReport = $IncludeTls }
             if ($SkipComparison) { $arguments.NoComparison = $true } else { $arguments.ComparisonDays = $CompareDays }
             Get-NspODataReportData @arguments
-        }.ToString()).AddArgument($ODataScriptPath).AddArgument($BaseUrl).AddArgument($ApiKey).AddArgument($Days).AddArgument($ComparisonDays).AddArgument([bool]$NoComparison)
+        }.ToString()).AddArgument($ODataScriptPath).AddArgument($BaseUrl).AddArgument($ApiKey).AddArgument($Days).AddArgument($ComparisonDays).AddArgument([bool]$NoComparison).AddArgument([bool]$TlsReport)
         $async = $worker.BeginInvoke()
         $nextProgress = 0
         $status = "OData-Abfrage wird vorbereitet"
@@ -105,6 +107,7 @@ function Initialize-NspOData {
     $script:NspODataApiKey = $ApiKey
     $script:NspODataToken = $null
     $script:NspODataTokenExpiry = [DateTimeOffset]::MinValue
+    $script:NspTlsCipherNames = $null
 }
 
 function Get-NspHttpStatusCode {
@@ -172,7 +175,8 @@ function Test-NspODataUrlOrigin {
 function Invoke-NspODataRequest {
     param(
         [Parameter(Mandatory = $true)][string] $Path,
-        [System.Collections.IDictionary] $Query
+        [System.Collections.IDictionary] $Query,
+        [switch] $RawMetadata
     )
 
     if ($Path -match "^https?://") {
@@ -197,8 +201,9 @@ function Invoke-NspODataRequest {
     for ($attempt = 0; $attempt -lt 2; $attempt++) {
         $token = Get-NspODataToken
         try {
+            $accept = if ($RawMetadata) { "application/xml" } else { "application/json" }
             $response = Invoke-WebRequest -Uri $url -Method Get `
-                -Headers @{ Authorization = "Bearer $token"; Accept = "application/json" } `
+                -Headers @{ Authorization = "Bearer $token"; Accept = $accept } `
                 -UseBasicParsing -TimeoutSec 60
         }
         catch {
@@ -223,6 +228,7 @@ function Invoke-NspODataRequest {
             }
             throw "OData request for '$Path' failed because the service could not be reached."
         }
+        if ($RawMetadata) { return $response.Content }
         try { return $response.Content | ConvertFrom-Json -ErrorAction Stop }
         catch { throw "OData response for '$Path' contained invalid JSON." }
     }
@@ -426,6 +432,58 @@ function ConvertTo-NspODataDate {
     return $Date.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 }
 
+function Get-NspTlsCipherNames {
+    if ($null -ne $script:NspTlsCipherNames) { return $script:NspTlsCipherNames }
+
+    $metadata = Invoke-NspODataRequest -Path '/api/message-tracking/$metadata' -RawMetadata
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($metadata), $settings)
+    try {
+        $document = [System.Xml.XmlDocument]::new()
+        $document.XmlResolver = $null
+        $document.Load($reader)
+    }
+    finally { $reader.Dispose() }
+
+    $types = @()
+    foreach ($entityName in @("MessageTrackSummary", "MessageDeliveryAttempt")) {
+        $properties = @($document.SelectNodes("//*[local-name()='EntityType']") | Where-Object { $_.GetAttribute("Name") -eq $entityName } |
+            ForEach-Object { $_.SelectNodes("*[local-name()='Property' and @Name='TlsCipherSuite']") })
+        if ($properties.Count -ne 1 -or -not $properties[0].GetAttribute("Type")) {
+            throw "OData metadata does not define the TLS cipher type for '$entityName'."
+        }
+        $types += $properties[0].GetAttribute("Type")
+    }
+    if ($types[0] -ne $types[1]) { throw "OData metadata defines different TLS cipher types for message tracks and delivery attempts." }
+    $enums = @($document.SelectNodes("//*[local-name()='EnumType']") | Where-Object {
+        ($_.ParentNode.GetAttribute("Namespace") + "." + $_.GetAttribute("Name")) -eq $types[0]
+    })
+    if ($enums.Count -ne 1 -or $enums[0].GetAttribute("IsFlags") -eq "true") {
+        throw "OData metadata does not define a supported TLS cipher enum."
+    }
+
+    $names = @{}
+    $nextValue = [long]0
+    foreach ($member in $enums[0].SelectNodes("*[local-name()='Member']")) {
+        $name = $member.GetAttribute("Name")
+        $value = $nextValue
+        if ($member.HasAttribute("Value") -and -not [long]::TryParse($member.GetAttribute("Value"),
+                [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$value)) {
+            throw "OData metadata contains an invalid TLS cipher value."
+        }
+        $key = $value.ToString([Globalization.CultureInfo]::InvariantCulture)
+        if (-not $name -or $names.ContainsKey($key)) { throw "OData metadata contains an ambiguous TLS cipher enum." }
+        $names[$key] = $name
+        if ($value -eq [long]::MaxValue) { throw "OData metadata contains an unsupported TLS cipher value." }
+        $nextValue = $value + 1
+    }
+    if ($names.Count -eq 0) { throw "OData metadata contains an empty TLS cipher enum." }
+    $script:NspTlsCipherNames = $names
+    return $names
+}
+
 function Get-NspTlsCounts {
     param(
         [Parameter(Mandatory = $true)][ValidateSet("Incoming", "Outgoing")][string] $Direction,
@@ -444,32 +502,34 @@ function Get-NspTlsCounts {
         $filter = "DeliveryDate ge $from and DeliveryDate lt $to and Status eq 'Success'"
     }
 
+    $cipherNames = Get-NspTlsCipherNames
     $counts = @{}
     $processPage = {
         param($Items)
         foreach ($item in $Items) {
-            foreach ($field in @("Id", "TlsProtocol", "TlsCipherSuite")) {
+            foreach ($field in @("TlsProtocol", "CipherCode")) {
                 if ($null -eq $item.PSObject.Properties[$field]) {
                     throw "OData TLS data for '$path' did not contain the required field '$field'."
                 }
             }
-            if ($null -eq $item.Id) { throw "OData TLS data for '$path' contained a missing Id." }
             $protocol = [string]$item.TlsProtocol
-            $cipher = [string]$item.TlsCipherSuite
+            $cipherCode = [string]$item.CipherCode
             if ([string]::IsNullOrWhiteSpace($protocol)) { $protocol = "(nicht angegeben)" }
-            if ([string]::IsNullOrWhiteSpace($cipher)) { $cipher = "(nicht angegeben)" }
+            if ([string]::IsNullOrWhiteSpace($cipherCode)) { $cipher = "(nicht angegeben)" }
+            elseif ($cipherNames.ContainsKey($cipherCode)) { $cipher = $cipherNames[$cipherCode] }
+            else { throw "OData TLS data for '$path' contained a cipher value not defined in its metadata." }
+            $count = Get-NspAggregateCount $item
             if (-not $counts.ContainsKey($protocol)) {
                 $counts[$protocol] = @{ Total = [long]0; Ciphers = @{} }
             }
-            $counts[$protocol].Total++
-            Add-NspCount $counts[$protocol].Ciphers $cipher 1
+            $counts[$protocol].Total += $count
+            Add-NspCount $counts[$protocol].Ciphers $cipher $count
         }
         return $false
     }
     Get-NspODataItems -Path $path -PageSize 500 -Query @{
-        "`$filter" = $filter
-        "`$select" = "Id,TlsProtocol,TlsCipherSuite"
-        "`$orderby" = "Id"
+        "`$apply" = "filter($filter)/compute(cast(TlsCipherSuite,Edm.String) as CipherCode)/groupby((TlsProtocol,CipherCode),aggregate(`$count as n))"
+        "`$orderby" = "TlsProtocol,CipherCode"
     } -PageHandler $processPage
     return $counts
 }
@@ -769,7 +829,8 @@ function Get-NspTopSpammers {
 function Get-NspODataPeriodReportData {
     param(
         [Parameter(Mandatory = $true)][DateTime] $StartUtc,
-        [Parameter(Mandatory = $true)][DateTime] $EndUtc
+        [Parameter(Mandatory = $true)][DateTime] $EndUtc,
+        [switch] $TlsReport
     )
 
     $from = ConvertTo-NspODataDate $StartUtc
@@ -944,10 +1005,14 @@ function Get-NspODataPeriodReportData {
     $deepFileEvidence = Get-NspAnalysisEvidence -OperationType "DeepFileAnalysis" -StartUtc $StartUtc -EndUtc $EndUtc
     Write-NspODataProgress "Erkannte URLs"
     $observedUrls = Get-NspObservedUrlCounts -StartUtc $StartUtc -EndUtc $EndUtc
-    Write-NspODataProgress "TLS-Empfang"
-    $tlsIncoming = Get-NspTlsCounts -Direction Incoming -StartUtc $StartUtc -EndUtc $EndUtc
-    Write-NspODataProgress "TLS-Zustellung"
-    $tlsOutgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $StartUtc -EndUtc $EndUtc
+    $tlsIncoming = $null
+    $tlsOutgoing = $null
+    if ($TlsReport) {
+        Write-NspODataProgress "TLS-Empfang"
+        $tlsIncoming = Get-NspTlsCounts -Direction Incoming -StartUtc $StartUtc -EndUtc $EndUtc
+        Write-NspODataProgress "TLS-Zustellung"
+        $tlsOutgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $StartUtc -EndUtc $EndUtc
+    }
 
     return [pscustomobject]@{
         StartUtc = $StartUtc
@@ -982,7 +1047,8 @@ function Get-NspODataReportData {
         [Parameter(Mandatory = $true)][string] $ApiKey,
         [ValidateRange(1, 2147483647)][int] $Days = 14,
         [ValidateRange(1, 2147483647)][int] $ComparisonDays = $Days,
-        [switch] $NoComparison
+        [switch] $NoComparison,
+        [switch] $TlsReport
     )
 
     if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
@@ -996,12 +1062,12 @@ function Get-NspODataReportData {
     Write-NspODataProgress "Verbindung vorbereiten"
     Initialize-NspOData -BaseUrl $BaseUrl -ApiKey $ApiKey
     $script:NspODataProgressPeriod = "Aktueller Zeitraum"
-    $current = Get-NspODataPeriodReportData -StartUtc $currentStart -EndUtc $todayUtc
+    $current = Get-NspODataPeriodReportData -StartUtc $currentStart -EndUtc $todayUtc -TlsReport:$TlsReport
     $comparison = $null
     if (-not $NoComparison) {
         $comparisonStart = $currentStart.AddDays(-$ComparisonDays)
         $script:NspODataProgressPeriod = "Vergleichszeitraum"
-        $comparison = Get-NspODataPeriodReportData -StartUtc $comparisonStart -EndUtc $currentStart
+        $comparison = Get-NspODataPeriodReportData -StartUtc $comparisonStart -EndUtc $currentStart -TlsReport:$TlsReport
     }
     $script:NspODataProgressPeriod = "Aktueller Zeitraum"
     Write-NspODataProgress "Empfänger-Rangliste"

@@ -194,9 +194,9 @@ try {
     }
     $stub = @'
 function Get-NspODataReportDataWithProgress {
-    param($BaseUrl, $ApiKey, $Days, $ComparisonDays, [switch] $NoComparison, $ODataScriptPath, $Stopwatch)
+    param($BaseUrl, $ApiKey, $Days, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport, $ODataScriptPath, $Stopwatch)
     if ($global:NspFixtureFail) { throw "fixture request failed" }
-    $global:NspFixtureArguments = @{ Days = $Days; ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison }
+    $global:NspFixtureArguments = @{ Days = $Days; ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport }
     if ($NoComparison) {
         return [pscustomobject]@{
             Current = $global:NspFixtureReport.Current; Comparison = $null
@@ -224,6 +224,7 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         $html = [IO.File]::ReadAllText($output)
         Assert-True ($global:NspFixtureCompleted -eq 1) "$design must complete the progress indicator after NoSend."
         Assert-True (-not $html.Contains("{{") -and $html.Contains("Sandbox-Analyse")) "$design must render a complete report."
+        Assert-True (-not $global:NspFixtureArguments.TlsReport -and -not ($html -match 'tls-incoming|tls-outgoing|BEGIN_TLS_REPORT|END_TLS_REPORT')) "$design must omit TLS panels and navigation by default."
         if ($design -eq "NSP-Classic") {
             Assert-True ($html.Contains('<table class="metrics" role="presentation">')) "Classic selection must use the original layout."
         }
@@ -232,8 +233,14 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         }
         $arguments.Days = 7
         $arguments.ComparisonDays = 30
+        $arguments.tlsReport = $true
         & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
-        Assert-True ($global:NspFixtureArguments.Days -eq 7 -and $global:NspFixtureArguments.ComparisonDays -eq 30 -and -not $global:NspFixtureArguments.NoComparison) "$design must pass the selected comparison length."
+        $html = [IO.File]::ReadAllText($output)
+        Assert-True ($global:NspFixtureArguments.Days -eq 7 -and $global:NspFixtureArguments.ComparisonDays -eq 30 -and -not $global:NspFixtureArguments.NoComparison -and $global:NspFixtureArguments.TlsReport) "$design must pass the selected comparison length and TLS option."
+        Assert-True ($html.Contains("TLS beim Empfang") -and $html.Contains("TLS bei erfolgreicher Zustellung") -and $html.Contains("TLS_OLD") -and -not ($html -match 'BEGIN_TLS_REPORT|END_TLS_REPORT')) "$design must show TLS data from both periods."
+        if ($design -eq "NSP-dark") {
+            Assert-True ($html.Contains('href="#tls-incoming"') -and $html.Contains('href="#tls-outgoing"')) "Dark navigation must link to the enabled TLS panels."
+        }
         $arguments.Remove("ComparisonDays")
         $arguments.NoComparison = $true
         & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
@@ -245,6 +252,10 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         Assert-True ($decodedHtml.Contains("TLS 1.2") -and -not $decodedHtml.Contains("TLS_OLD")) "$design must show only current TLS groups without comparison."
         Assert-True ($decodedHtml -match "<td>Alle Anhänge</td><td class='num'>4</td></tr>" -and
             $decodedHtml -match "<td>Anteil an allen Anhängen</td><td class='num'>75,00%</td></tr>") "$design must render current-only counts and percentages."
+        $arguments.tlsReport = $false
+        & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
+        $html = [IO.File]::ReadAllText($output)
+        Assert-True (-not $global:NspFixtureArguments.TlsReport -and -not ($html -match 'tls-incoming|tls-outgoing|BEGIN_TLS_REPORT|END_TLS_REPORT')) "$design must omit TLS when explicitly disabled without comparison."
     }
     $global:NspFixtureFail = $true
     $global:NspFixtureCompleted = 0
@@ -269,7 +280,7 @@ finally {
     }
 }
 
-$raw = New-NspReportContent $data
+$raw = New-NspReportContent $data -TlsReport
 $content = [Net.WebUtility]::HtmlDecode($raw)
 foreach ($label in @(
         "Zustellfehler", "Teilweise zugestellt", "Permanent abgewiesen",

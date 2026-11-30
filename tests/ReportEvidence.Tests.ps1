@@ -14,6 +14,24 @@ $script:start = $script:end.AddDays(-1)
 $script:mode = "analysis"
 $script:consumed = 0
 $script:checkStreaming = $false
+$script:metadataRequests = 0
+$script:tlsMetadata = @'
+<Schema Namespace="NoSpamProxy">
+  <EnumType Name="TlsCipherSuite">
+    <Member Name="TLS_A" Value="1" />
+    <Member Name="TLS_B" Value="2" />
+  </EnumType>
+  <EntityType Name="MessageTrackSummary"><Property Name="TlsCipherSuite" Type="NoSpamProxy.TlsCipherSuite" /></EntityType>
+  <EntityType Name="MessageDeliveryAttempt"><Property Name="TlsCipherSuite" Type="NoSpamProxy.TlsCipherSuite" /></EntityType>
+</Schema>
+'@
+
+function Invoke-NspODataRequest {
+    param($Path, $Query, [switch] $RawMetadata)
+    if ($Path -ne '/api/message-tracking/$metadata' -or -not $RawMetadata) { throw "Unexpected metadata request." }
+    $script:metadataRequests++
+    return $script:tlsMetadata
+}
 
 function New-OperationRow {
     param([string] $TrackId, [string] $Type, [string] $Data, [DateTime] $Created = $script:start)
@@ -31,22 +49,31 @@ function Get-NspODataItems {
         $expectedPath = if ($incoming) { "/api/message-tracking/MessageTrackSummaries" } else { "/api/message-tracking/MessageDeliveryAttempts" }
         $dateField = if ($incoming) { "Sent" } else { "DeliveryDate" }
         if ($Path -ne $expectedPath -or $PageSize -ne 500 -or -not $PageHandler -or
-            $Query['$select'] -ne "Id,TlsProtocol,TlsCipherSuite" -or $Query['$orderby'] -ne "Id" -or
-            $Query['$filter'] -notmatch "^$dateField ge .* and $dateField lt " -or
-            (($Query['$filter'] -match "Status eq 'Success'") -eq $incoming)) {
-            throw "TLS request must use the correct entity, period, status and streaming query."
+            $Query['$orderby'] -ne "TlsProtocol,CipherCode" -or
+            $Query['$apply'] -notmatch "^filter\($dateField ge .* and $dateField lt .*" -or
+            $Query['$apply'] -notmatch 'compute\(cast\(TlsCipherSuite,Edm\.String\) as CipherCode\)/groupby\(\(TlsProtocol,CipherCode\),aggregate\(\$count as n\)\)$' -or
+            (($Query['$apply'] -match "Status eq 'Success'") -eq $incoming)) {
+            throw "TLS request must group the correct entity, period and status on the server."
         }
         if ($script:mode -eq "tls-missing") {
-            [void](& $PageHandler @([pscustomobject]@{ Id = 1; TlsProtocol = "Tls12" }))
+            [void](& $PageHandler @([pscustomobject]@{ TlsProtocol = "Tls12"; n = 1 }))
+            return
+        }
+        if ($script:mode -eq "tls-unknown") {
+            [void](& $PageHandler @([pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "999"; n = 1 }))
+            return
+        }
+        if ($script:mode -eq "tls-invalid-count") {
+            [void](& $PageHandler @([pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "1" }))
             return
         }
         [void](& $PageHandler @(
-            [pscustomobject]@{ Id = 1; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_A" }
-            [pscustomobject]@{ Id = 2; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_B" }
+            [pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "1"; n = 100000 }
+            [pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "2"; n = 1 }
         ))
         [void](& $PageHandler @(
-            [pscustomobject]@{ Id = 3; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_A" }
-            [pscustomobject]@{ Id = 4; TlsProtocol = $null; TlsCipherSuite = $null }
+            [pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "1"; n = 2 }
+            [pscustomobject]@{ TlsProtocol = $null; CipherCode = $null; n = 1 }
         ))
         return
     }
@@ -111,19 +138,48 @@ function Get-NspODataApplyRows {
 
 $script:mode = "tls-incoming"
 $incoming = Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end
-Assert-True ($incoming["Tls12"].Total -eq 3 -and $incoming["Tls12"].Ciphers["TLS_A"] -eq 2 -and
-    $incoming["Tls12"].Ciphers["TLS_B"] -eq 1) "TLS counts must aggregate protocols and cipher suites across pages."
+Assert-True ($incoming["Tls12"].Total -eq 100003 -and $incoming["Tls12"].Ciphers["TLS_A"] -eq 100002 -and
+    $incoming["Tls12"].Ciphers["TLS_B"] -eq 1) "TLS counts must combine server-aggregated protocols and cipher suites across pages."
 Assert-True ($incoming["(nicht angegeben)"].Ciphers["(nicht angegeben)"] -eq 1) "Missing TLS fields must be retained as unspecified, not interpreted as plaintext."
 $script:mode = "tls-outgoing"
 $outgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $script:start -EndUtc $script:end
-Assert-True ($outgoing["Tls12"].Total -eq 3) "Outgoing TLS counts must process successful delivery attempts."
+Assert-True ($outgoing["Tls12"].Total -eq 100003 -and $script:metadataRequests -eq 1) "Outgoing TLS counts must process successful delivery attempts and reuse metadata."
 $script:mode = "tls-missing"
 $rejected = $false
 try { Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end | Out-Null }
 catch {
-    if ($_.Exception.Message -like "*required field 'TlsCipherSuite'*") { $rejected = $true } else { throw }
+    if ($_.Exception.Message -like "*required field 'CipherCode'*") { $rejected = $true } else { throw }
 }
 Assert-True $rejected "A missing selected TLS property must fail explicitly."
+foreach ($testCase in @(
+        @{ Mode = "tls-unknown"; Error = "*cipher value not defined*" },
+        @{ Mode = "tls-invalid-count"; Error = "*required numeric count field*" }
+    )) {
+    $script:mode = $testCase.Mode
+    $rejected = $false
+    try { Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end | Out-Null }
+    catch { if ($_.Exception.Message -like $testCase.Error) { $rejected = $true } else { throw } }
+    Assert-True $rejected "Invalid TLS aggregate data must fail explicitly."
+}
+$originalMetadata = $script:tlsMetadata
+$script:tlsMetadata = '<Schema Namespace="NoSpamProxy" />'
+$script:NspTlsCipherNames = $null
+$rejected = $false
+try { Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end | Out-Null }
+catch { if ($_.Exception.Message -like "*does not define the TLS cipher type*") { $rejected = $true } else { throw } }
+Assert-True $rejected "Missing cipher metadata must fail explicitly."
+$script:tlsMetadata = $originalMetadata.Replace('Name="TLS_B" Value="2"', 'Name="TLS_B" Value="1"')
+$rejected = $false
+try { Get-NspTlsCipherNames | Out-Null }
+catch { if ($_.Exception.Message -like "*ambiguous TLS cipher enum*") { $rejected = $true } else { throw } }
+Assert-True $rejected "Ambiguous cipher metadata must fail explicitly."
+$script:tlsMetadata = $originalMetadata
+$script:NspTlsCipherNames = $null
+$names = Get-NspTlsCipherNames
+$beforeMetadataRequests = $script:metadataRequests
+Initialize-NspOData -BaseUrl "https://example.invalid" -ApiKey "fixture"
+$names = Get-NspTlsCipherNames
+Assert-True ($script:metadataRequests -eq ($beforeMetadataRequests + 1) -and $names["2"] -eq "TLS_B") "A new connection must reload cipher metadata."
 $script:mode = "analysis"
 
 $script:checkStreaming = $true

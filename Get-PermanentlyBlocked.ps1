@@ -9,7 +9,7 @@ der HTML-Bericht lokal gespeichert, ohne eine E-Mail zu versenden. Der PAT muss 
 Standardmäßig vergleicht der Bericht zwei gleich lange, vollständige UTC-Zeiträume.
 Der aktuelle UTC-Tag ist nicht enthalten.
 Nicht belegbare Kennzahlen werden als - angezeigt. MIME-Details sind im HTML aufklappbar und im PDF geöffnet.
-TLS-Versionen und Cipher Suites werden für Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche ausgewiesen.
+Optional weist -tlsReport TLS-Versionen und Cipher Suites für Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche aus.
 Diese Datensätze sind keine eindeutig gezählten SMTP-Verbindungen.
 Das eingebettete Logo erfordert keine separate Bilddatei.
 .PARAMETER Help
@@ -39,6 +39,8 @@ Anzahl vollständiger UTC-Tage im aktuellen Zeitraum. Standard: 14.
 Anzahl vollständiger UTC-Tage im unmittelbar vorhergehenden Vergleichszeitraum. Standard: Wert von -Days.
 .PARAMETER NoComparison
 Deaktiviert die Abfrage und Darstellung des Vergleichs. Nicht mit -ComparisonDays kombinierbar.
+.PARAMETER tlsReport
+Aktiviert die ansonsten ausgeschaltete TLS-Auswertung für den aktuellen und gegebenenfalls den Vergleichszeitraum.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -Help
 Zeigt die Hilfe an. API-Schlüssel und SMTP-Konfiguration sind hierfür nicht erforderlich.
@@ -63,6 +65,9 @@ Vergleicht sieben aktuelle Tage mit den 14 unmittelbar davorliegenden Tagen anha
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -NoComparison -NoSend -OutputPath "$env:TEMP\report.html"
 Erstellt den Bericht ohne Vergleichsabfragen und ohne Vergleichsdarstellung.
+.EXAMPLE
+.\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -tlsReport -NoSend -OutputPath "$env:TEMP\report.html"
+Erstellt den Bericht einschließlich TLS-Auswertung.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Template NSP-light -NoSend -OutputPath "$env:TEMP\report.html"
 Erstellt den Bericht mit der hellen Vorlage.
@@ -90,7 +95,8 @@ param(
     [int] $Days = 14,
     [ValidateRange(1, 2147483647)]
     [int] $ComparisonDays = $Days,
-    [switch] $NoComparison
+    [switch] $NoComparison,
+    [switch] $tlsReport
 )
 
 if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
@@ -103,7 +109,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.6.2 (Build 20261130.3, 2026-11-30)"
+$reportVersion = "0.7.0 (Build 20261130.4, 2026-11-30)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -480,7 +486,7 @@ function New-NspTlsPanel {
 }
 
 function New-NspReportContent {
-    param([Parameter(Mandatory = $true)] $ReportData)
+    param([Parameter(Mandatory = $true)] $ReportData, [switch] $TlsReport)
 
     $current = $ReportData.Current
     $showComparison = $null -ne $ReportData.Comparison
@@ -713,12 +719,14 @@ function New-NspReportContent {
     Add-NspPanel -ShowComparison:$showComparison -Id "deepfile" $content "32Guards DeepFile Analyzer" $deepRows.ToString() `
         "Als bestätigter Fund zählt ausschließlich ein expliziter Infected-Status auf Ergebnisebene. Übersprungene oder unbekannte Ergebnisse werden nicht als malwarefrei gezählt."
 
-    [void]$content.AppendLine((New-NspTlsPanel -Title "TLS beim Empfang" -Id "tls-incoming" `
-        -Current $current.TlsIncoming -Previous $previous.TlsIncoming -ShowComparison $showComparison `
-        -Footnote "Gezählt werden Nachrichtentracks nach Sendedatum (Sent), unabhängig vom späteren Zustellstatus. Ein Track ist keine eindeutig gezählte SMTP-Verbindung; aufgeteilte oder fehlende Tracking-Daten können die Zahlen beeinflussen. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
-    [void]$content.AppendLine((New-NspTlsPanel -Title "TLS bei erfolgreicher Zustellung" -Id "tls-outgoing" `
-        -Current $current.TlsOutgoing -Previous $previous.TlsOutgoing -ShowComparison $showComparison `
-        -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+    if ($TlsReport) {
+        [void]$content.AppendLine((New-NspTlsPanel -Title "TLS beim Empfang" -Id "tls-incoming" `
+            -Current $current.TlsIncoming -Previous $previous.TlsIncoming -ShowComparison $showComparison `
+            -Footnote "Gezählt werden Nachrichtentracks nach Sendedatum (Sent), unabhängig vom späteren Zustellstatus. Ein Track ist keine eindeutig gezählte SMTP-Verbindung; aufgeteilte oder fehlende Tracking-Daten können die Zahlen beeinflussen. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+        [void]$content.AppendLine((New-NspTlsPanel -Title "TLS bei erfolgreicher Zustellung" -Id "tls-outgoing" `
+            -Current $current.TlsOutgoing -Previous $previous.TlsOutgoing -ShowComparison $showComparison `
+            -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+    }
 
     $mimeRows = [System.Text.StringBuilder]::new()
     $mimeDetails = [System.Text.StringBuilder]::new()
@@ -850,6 +858,7 @@ try {
     $reportArguments = @{
         BaseUrl = $ODataBaseUrl; ApiKey = $env:NSP_API_KEY; Days = $Days
         ODataScriptPath = (Join-Path $PSScriptRoot "ReportOData.ps1"); Stopwatch = $progressClock
+        TlsReport = [bool]$tlsReport
     }
     if ($NoComparison) { $reportArguments.NoComparison = $true } else { $reportArguments.ComparisonDays = $ComparisonDays }
     $reportData = Get-NspODataReportDataWithProgress @reportArguments
@@ -873,6 +882,12 @@ try {
     else {
         $templateHtml = [regex]::Replace($templateHtml, '(?s)<!-- BEGIN_COMPARISON -->.*?<!-- END_COMPARISON -->', '')
     }
+    if ($tlsReport) {
+        $templateHtml = $templateHtml.Replace("<!-- BEGIN_TLS_REPORT -->", "").Replace("<!-- END_TLS_REPORT -->", "")
+    }
+    else {
+        $templateHtml = [regex]::Replace($templateHtml, '(?s)<!-- BEGIN_TLS_REPORT -->.*?<!-- END_TLS_REPORT -->', '')
+    }
     $templateHtml = $templateHtml.Replace("{{CURRENT_RANGE}}", (ConvertTo-NspHtml $currentRange))
     $roundingNote = if ($null -ne $reportData.Comparison) { "Prozentwerte und Änderungen werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." } else { "Prozentwerte werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." }
     $templateHtml = $templateHtml.Replace("{{ROUNDING_NOTE}}", $roundingNote)
@@ -880,7 +895,7 @@ try {
     $templateHtml = $templateHtml.Replace("{{KPI_CARDS}}", $kpis)
     $templateHtml = $templateHtml.Replace("{{OVERVIEW}}", $overview)
     $templateHtml = $templateHtml.Replace("{{REPORT_VERSION}}", (ConvertTo-NspHtml $reportVersion))
-    $templateHtml = $templateHtml.Replace("{{REPORT_CONTENT}}", (New-NspReportContent $reportData))
+    $templateHtml = $templateHtml.Replace("{{REPORT_CONTENT}}", (New-NspReportContent $reportData -TlsReport:$tlsReport))
     [IO.File]::WriteAllText($htmlPath, $templateHtml, [Text.UTF8Encoding]::new($false))
 
     $edgePath = Get-NspEdgePath

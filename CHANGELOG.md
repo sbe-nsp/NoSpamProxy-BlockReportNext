@@ -1,3 +1,11 @@
+## [0.7.0] - Build 20261130.4 - 2026-11-30
+
+### Geändert
+- Die TLS-Auswertung ist standardmäßig deaktiviert und kann mit `-tlsReport` eingeschaltet werden. Ohne den Schalter entfallen TLS-Abfragen und TLS-Bereiche im Bericht.
+
+### Optimiert
+- TLS-Protokolle und Cipher Suites werden auf dem OData-Server gruppiert statt einzeln übertragen; Cipher-Codes werden anhand der OData-Metadaten aufgelöst.
+
 ## [0.6.2] - Build 20261130.3 - 2026-11-30
 
 ### Verbessert
