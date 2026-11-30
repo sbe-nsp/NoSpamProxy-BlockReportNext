@@ -45,12 +45,15 @@ function New-OperationRow {
 function Get-NspODataItems {
     param($Path, $PageSize, $Query, $PageHandler)
     if ($script:mode -like "tls-*") {
-        $incoming = $script:mode -ne "tls-outgoing"
+        $incoming = $script:mode -notin @("tls-outgoing", "tls-filter-outgoing")
         $expectedPath = if ($incoming) { "/api/message-tracking/MessageTrackSummaries" } else { "/api/message-tracking/MessageDeliveryAttempts" }
         $dateField = if ($incoming) { "Sent" } else { "DeliveryDate" }
+        $ipField = if ($incoming) { "ClientIPAddress" } else { "MessageTrackSummary/ClientIPAddress" }
+        $ipFilter = "($ipField eq null or $ipField ne '127.0.0.1')"
         if ($Path -ne $expectedPath -or $PageSize -ne 500 -or -not $PageHandler -or
             $Query['$orderby'] -ne "TlsProtocol,CipherCode" -or
             $Query['$apply'] -notmatch "^filter\($dateField ge .* and $dateField lt .*" -or
+            -not $Query['$apply'].Contains($ipFilter) -or
             $Query['$apply'] -notmatch 'compute\(cast\(TlsCipherSuite,Edm\.String\) as CipherCode\)/groupby\(\(TlsProtocol,CipherCode\),aggregate\(\$count as n\)\)$' -or
             (($Query['$apply'] -match "Status eq 'Success'") -eq $incoming)) {
             throw "TLS request must group the correct entity, period and status on the server."
@@ -65,6 +68,17 @@ function Get-NspODataItems {
         }
         if ($script:mode -eq "tls-invalid-count") {
             [void](& $PageHandler @([pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "1" }))
+            return
+        }
+        if ($script:mode -like "tls-filter-*") {
+            $sourceRows = @(
+                [pscustomobject]@{ Ip = "127.0.0.1"; Count = 5 }
+                [pscustomobject]@{ Ip = "192.0.2.1"; Count = 3 }
+                [pscustomobject]@{ Ip = $null; Count = 2 }
+            )
+            $retainedCount = ($sourceRows | Where-Object { $null -eq $_.Ip -or $_.Ip -ne "127.0.0.1" } |
+                Measure-Object -Property Count -Sum).Sum
+            [void](& $PageHandler @([pscustomobject]@{ TlsProtocol = "Tls12"; CipherCode = "1"; n = $retainedCount }))
             return
         }
         [void](& $PageHandler @(
@@ -144,6 +158,11 @@ Assert-True ($incoming["(nicht angegeben)"].Ciphers["(nicht angegeben)"] -eq 1) 
 $script:mode = "tls-outgoing"
 $outgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $script:start -EndUtc $script:end
 Assert-True ($outgoing["Tls12"].Total -eq 100003 -and $script:metadataRequests -eq 1) "Outgoing TLS counts must process successful delivery attempts and reuse metadata."
+foreach ($direction in @("Incoming", "Outgoing")) {
+    $script:mode = "tls-filter-$($direction.ToLowerInvariant())"
+    $filtered = Get-NspTlsCounts -Direction $direction -StartUtc $script:start -EndUtc $script:end
+    Assert-True ($filtered["Tls12"].Total -eq 5) "$direction TLS must exclude localhost and keep other and unspecified source IPs."
+}
 $script:mode = "tls-missing"
 $rejected = $false
 try { Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end | Out-Null }

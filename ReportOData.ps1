@@ -495,11 +495,11 @@ function Get-NspTlsCounts {
     $to = ConvertTo-NspODataDate $EndUtc
     if ($Direction -eq "Incoming") {
         $path = "/api/message-tracking/MessageTrackSummaries"
-        $filter = "Sent ge $from and Sent lt $to"
+        $filter = "Sent ge $from and Sent lt $to and (ClientIPAddress eq null or ClientIPAddress ne '127.0.0.1')"
     }
     else {
         $path = "/api/message-tracking/MessageDeliveryAttempts"
-        $filter = "DeliveryDate ge $from and DeliveryDate lt $to and Status eq 'Success'"
+        $filter = "DeliveryDate ge $from and DeliveryDate lt $to and Status eq 'Success' and (MessageTrackSummary/ClientIPAddress eq null or MessageTrackSummary/ClientIPAddress ne '127.0.0.1')"
     }
 
     $cipherNames = Get-NspTlsCipherNames

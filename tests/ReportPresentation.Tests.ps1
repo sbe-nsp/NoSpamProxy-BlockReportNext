@@ -23,6 +23,34 @@ $invalidTemplateRejected = $false
 try { & (Join-Path $root "Get-PermanentlyBlocked.ps1") -Help -Template "unknown" | Out-Null }
 catch [System.Management.Automation.ParameterBindingException] { $invalidTemplateRejected = $true }
 Assert-True $invalidTemplateRejected "An unknown template must be rejected before the report runs."
+foreach ($testCase in @(
+        @{ Name = "SMTPHosts"; Value = @("192.0.2.1", "192.0.2.2") },
+        @{ Name = "ReportSender"; Value = "admin@example.invalid" },
+        @{ Name = "ReportRecipients"; Value = @("admin@example.invalid") },
+        @{ Name = "ReportSubject"; Value = "NoSpamProxy: Permanently blocked report" }
+    )) {
+    $arguments = @{ NoSend = $true; Help = $true }
+    $arguments[$testCase.Name] = $testCase.Value
+    $rejected = $false
+    try { & (Join-Path $root "Get-PermanentlyBlocked.ps1") @arguments | Out-Null }
+    catch {
+        if ($_.Exception.Message -like "*-NoSend cannot be combined with*-$($testCase.Name)*") { $rejected = $true }
+        else { throw }
+    }
+    Assert-True $rejected "-NoSend must reject an explicitly specified $($testCase.Name), even when it matches the default."
+}
+$rejected = $false
+try {
+    & (Join-Path $root "Get-PermanentlyBlocked.ps1") -NoSend -SMTPHosts "smtp.example.invalid" `
+        -ReportSubject "fixture" | Out-Null
+}
+catch {
+    if ($_.Exception.Message -like "*-NoSend cannot be combined with -SMTPHosts, -ReportSubject*") { $rejected = $true }
+    else { throw }
+}
+Assert-True $rejected "Multiple conflicting parameters must be reported before output path or API validation."
+& (Join-Path $root "Get-PermanentlyBlocked.ps1") -Help -NoSend:$false -SMTPHosts "smtp.example.invalid" `
+    -ReportSender "sender@example.invalid" -ReportRecipients "recipient@example.invalid" -ReportSubject "fixture" | Out-Null
 foreach ($design in @("NSP-dark", "NSP-light", "NSP-Classic")) {
     $templateFile = if ($design -eq "NSP-Classic") { "template.html" } else { "template-" + $design.ToLowerInvariant() + ".html" }
     $templatePath = Join-Path $root $templateFile
@@ -269,6 +297,17 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         else { throw }
     }
     Assert-True ($failed -and $global:NspFixtureCompleted -eq 1) "Failed report generation must complete the progress indicator and surface the error."
+    $failed = $false
+    try {
+        & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") -ODataBaseUrl "https://example.invalid" `
+            -NoSend:$false -SMTPHosts "smtp.example.invalid" -ReportSender "sender@example.invalid" `
+            -ReportRecipients "recipient@example.invalid" -ReportSubject "fixture" -ReportType HTML
+    }
+    catch {
+        if ($_.Exception.Message -like "*fixture request failed*") { $failed = $true }
+        else { throw }
+    }
+    Assert-True $failed "Sending with explicit SMTP settings and -NoSend:`$false must reach report data retrieval."
 }
 finally {
     Remove-Item Function:\Write-Progress -ErrorAction SilentlyContinue
@@ -320,6 +359,8 @@ Assert-True ($tls -match "TLS 1\.2.*?Aktuell: 3 · Vergleich: 4" -and
     $tls -match "TLS 1\.1.*?Aktuell: 0 · Vergleich: 1") "TLS panels must group both periods by protocol and cipher, including comparison-only groups."
 Assert-True ($raw.Contains("TLS_&lt;test&gt;") -and -not $raw.Contains("TLS_<test>")) "TLS labels must be HTML encoded."
 Assert-True ($content.Contains("Zustellversuche mit Status Success") -and $content.Contains("keine eindeutig gezählte SMTP-Verbindung")) "TLS sections must explain the actual counting units."
+Assert-True (([regex]::Matches($content, "Quell-IP 127\.0\.0\.1")).Count -eq 2 -and
+    ([regex]::Matches($content, "ohne angegebene Quell-IP bleiben enthalten")).Count -eq 2) "Both TLS sections must explain the localhost exclusion and missing source addresses."
 Assert-True ($tls.Contains("<details class='tls-details'>") -and -not ($tls -match "<details[^>]*\sopen")) "TLS groups must be initially collapsed in HTML."
 $emptyTls = New-NspTlsPanel -Title "TLS" -Id "tls" -Current @{} -Previous @{} -ShowComparison $false -Footnote "Test"
 Assert-True ($emptyTls.Contains("Keine TLS-Daten im aktuellen Zeitraum.") -and -not $emptyTls.Contains("<details")) "Empty TLS data must be explained without comparison content."

@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.0">Release 0.7.0</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.1">Release 0.7.1</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -154,7 +154,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.7.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.0/NoSpamProxy-BlockReportNext-v0.7.0-build20261130.4.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.7.1](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.1/NoSpamProxy-BlockReportNext-v0.7.1-build20261130.5.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -200,6 +200,8 @@ HTML-Bericht erstellen, ohne eine E-Mail zu senden:
 ```powershell
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
 ```
+
+Bei `-NoSend` dürfen `-SMTPHosts`, `-ReportSender`, `-ReportRecipients` und `-ReportSubject` nicht ausdrücklich angegeben werden. Die hinterlegten Standardwerte verhindern den Aufruf ohne Versand nicht.
 
 Für sieben Tage und die sieben Tage davor:
 
@@ -338,7 +340,7 @@ Wähle die Aufgabe in der Aufgabenplanungsbibliothek aus und klicke auf **Ausfü
 | `-ComparisonDays` | Wert von `-Days` | Anzahl der unmittelbar vorhergehenden vollständigen UTC-Tage für den Vergleich; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
 | `-NoComparison` | aus | Vergleichsabfrage und Vergleichsdarstellung vollständig deaktivieren. |
 | `-tlsReport` | aus | TLS-Auswertung für Empfang und erfolgreiche Zustellung aktivieren; berücksichtigt auch den Vergleichszeitraum, sofern dieser eingeschaltet ist. |
-| `-NoSend` | aus | Bericht ohne SMTP-Versand erstellen. |
+| `-NoSend` | aus | Bericht ohne SMTP-Versand erstellen; nicht mit ausdrücklich angegebenen SMTP-/E-Mail-Parametern kombinierbar. |
 | `-OutputPath` | nicht gesetzt | Zieldatei für HTML; nur zusammen mit `-NoSend` zulässig und dann erforderlich. |
 | `-Help` | aus | Zeigt die ausführliche Hilfe ohne API-Aufruf oder E-Mail-Versand. |
 
@@ -354,7 +356,7 @@ Für geplante Ausführungen müssen die eigene OData-Basis-URL und die SMTP-Para
 - MalwareScan-Operationen, Analyseergebnisse und tatsächliche Malware-Funde sind getrennte Größen. Malware-Kennzahlen mit identischen Werten können in einer Zeile zusammengefasst werden; bei aktiviertem Vergleich müssen die Werte in beiden Zeiträumen identisch sein. Sandbox-Funde erfordern einen expliziten `Infected`-Ergebnisstatus; unbekannte Ergebnisse zählen nicht als bestätigter Fund.
 - Werden Nachrichtentracking-Details nach Ablauf der Aufbewahrungsfrist gelöscht, fehlen die zugehörigen Analysevorgänge im Bericht. Eine `0` bei bestätigten Sandbox-Funden bedeutet daher nicht, dass im gesamten Zeitraum keine Funde aufgetreten sind.
 - DeepFile-Analysevorgänge sind keine Dateizählung; bestätigte Nachrichtentracks sind nicht zwingend eindeutige E-Mails.
-- Die TLS-Empfangsauswertung zählt `MessageTrackSummaries` nach `Sent`, unabhängig vom späteren Zustellstatus. Die TLS-Zustellungsauswertung zählt `MessageDeliveryAttempts` mit `Status=Success` nach `DeliveryDate`. Das sind Nachrichtentracks bzw. Zustellversuche, keine eindeutigen SMTP-Verbindungen; Aufteilungen, mehrere Empfänger und gelöschte Tracking-Daten beeinflussen die Zahlen. `None` und fehlende TLS-Angaben belegen für sich keine unverschlüsselte Verbindung. Eine Sicherheitsbewertung der Cipher Suites erfolgt nicht.
+- Die TLS-Empfangsauswertung zählt `MessageTrackSummaries` nach `Sent`, unabhängig vom späteren Zustellstatus. Die TLS-Zustellungsauswertung zählt `MessageDeliveryAttempts` mit `Status=Success` nach `DeliveryDate`. Tracks mit `ClientIPAddress` `127.0.0.1` und ihre Zustellversuche sind in beiden TLS-Auswertungen ausgeschlossen; bei fehlender Quell-IP bleiben sie enthalten. Die übrigen Berichtskennzahlen sind nicht betroffen. Das sind Nachrichtentracks bzw. Zustellversuche, keine eindeutigen SMTP-Verbindungen; Aufteilungen, mehrere Empfänger und gelöschte Tracking-Daten beeinflussen die Zahlen. `None` und fehlende TLS-Angaben belegen für sich keine unverschlüsselte Verbindung. Eine Sicherheitsbewertung der Cipher Suites erfolgt nicht.
 
 ## Sicherheit und Datenschutz
 
@@ -366,4 +368,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.7.0, Build 20261130.4 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.0).
+Aktuelle Version: **0.7.1, Build 20261130.5 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.1).

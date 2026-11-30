@@ -11,6 +11,7 @@ Der aktuelle UTC-Tag ist nicht enthalten.
 Nicht belegbare Kennzahlen werden als - angezeigt. MIME-Details sind im HTML aufklappbar und im PDF geöffnet.
 Optional weist -tlsReport TLS-Versionen und Cipher Suites für Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche aus.
 Diese Datensätze sind keine eindeutig gezählten SMTP-Verbindungen.
+Nachrichtentracks von 127.0.0.1 und ihre Zustellversuche werden bei der TLS-Auswertung ausgeschlossen.
 Das eingebettete Logo erfordert keine separate Bilddatei.
 .PARAMETER Help
 Zeigt diese ausführliche Hilfe an, ohne einen Bericht zu erstellen oder die API aufzurufen.
@@ -30,7 +31,8 @@ E-Mail-Betreff. Standard: NoSpamProxy: Permanently blocked report.
 .PARAMETER ODataBaseUrl
 Erforderliche HTTPS-Basis-URL der eigenen NoSpamProxy Web App und Service-API.
 .PARAMETER NoSend
-Erstellt den Bericht ohne SMTP-Versand.
+Erstellt den Bericht ohne SMTP-Versand. Nicht mit ausdrücklich angegebenen SMTPHosts, ReportSender,
+ReportRecipients oder ReportSubject kombinierbar.
 .PARAMETER OutputPath
 Zieldateipfad für den HTML-Bericht; bei -NoSend erforderlich und sonst nicht zulässig.
 .PARAMETER Days
@@ -102,6 +104,14 @@ param(
 if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
     throw "-NoComparison cannot be combined with -ComparisonDays."
 }
+if ($NoSend) {
+    $conflicts = @(
+        foreach ($name in @("SMTPHosts", "ReportSender", "ReportRecipients", "ReportSubject")) {
+            if ($PSBoundParameters.ContainsKey($name)) { "-$name" }
+        }
+    )
+    if ($conflicts.Count -gt 0) { throw "-NoSend cannot be combined with $($conflicts -join ', ')." }
+}
 if ($Help) {
     Get-Help -Name $PSCommandPath -Full
     return
@@ -109,7 +119,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.7.0 (Build 20261130.4, 2026-11-30)"
+$reportVersion = "0.7.1 (Build 20261130.5, 2026-11-30)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -722,10 +732,10 @@ function New-NspReportContent {
     if ($TlsReport) {
         [void]$content.AppendLine((New-NspTlsPanel -Title "TLS beim Empfang" -Id "tls-incoming" `
             -Current $current.TlsIncoming -Previous $previous.TlsIncoming -ShowComparison $showComparison `
-            -Footnote "Gezählt werden Nachrichtentracks nach Sendedatum (Sent), unabhängig vom späteren Zustellstatus. Ein Track ist keine eindeutig gezählte SMTP-Verbindung; aufgeteilte oder fehlende Tracking-Daten können die Zahlen beeinflussen. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+            -Footnote "Gezählt werden Nachrichtentracks nach Sendedatum (Sent), unabhängig vom späteren Zustellstatus. Tracks mit Quell-IP 127.0.0.1 sind ausgeschlossen; Tracks ohne angegebene Quell-IP bleiben enthalten. Ein Track ist keine eindeutig gezählte SMTP-Verbindung; aufgeteilte oder fehlende Tracking-Daten können die Zahlen beeinflussen. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
         [void]$content.AppendLine((New-NspTlsPanel -Title "TLS bei erfolgreicher Zustellung" -Id "tls-outgoing" `
             -Current $current.TlsOutgoing -Previous $previous.TlsOutgoing -ShowComparison $showComparison `
-            -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+            -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Versuche zu Tracks mit Quell-IP 127.0.0.1 sind ausgeschlossen; Versuche zu Tracks ohne angegebene Quell-IP bleiben enthalten. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
     }
 
     $mimeRows = [System.Text.StringBuilder]::new()

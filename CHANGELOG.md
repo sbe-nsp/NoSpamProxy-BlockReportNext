@@ -1,3 +1,9 @@
+## [0.7.1] - Build 20261130.5 - 2026-11-30
+
+### Geändert
+- `-NoSend` kann nicht mehr mit ausdrücklich angegebenen SMTP- oder E-Mail-Parametern kombiniert werden (#2).
+- Die TLS-Auswertung schließt Nachrichtentracks mit der Quell-IP `127.0.0.1` und deren Zustellversuche aus.
+
 ## [0.7.0] - Build 20261130.4 - 2026-11-30
 
 ### Geändert
