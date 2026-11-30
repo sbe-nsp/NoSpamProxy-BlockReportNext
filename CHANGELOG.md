@@ -1,3 +1,9 @@
+## [0.6.2] - Build 20261130.3 - 2026-11-30
+
+### Verbessert
+- Im HTML-Bericht mit `NSP-dark` bleibt die seitliche Navigation beim Scrollen sichtbar.
+- Bei geringer Fensterhöhe kann die Navigation unabhängig vom Bericht gescrollt werden. Bei schmalen Fenstern und im PDF bleibt sie ausgeblendet.
+
 ## [0.6.1] - Build 20261130.2 - 2026-11-30
 
 ### Lizenz

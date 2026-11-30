@@ -11,7 +11,7 @@
     *{box-sizing:border-box}
     body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif}
     .layout{display:grid;grid-template-columns:220px minmax(0,1fr);max-width:1600px;margin:auto;min-height:100vh}
-    .sidebar{background:var(--nav);border-right:1px solid #20343c;padding:30px 20px;display:flex;flex-direction:column;gap:30px}
+    .sidebar{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;background:var(--nav);border-right:1px solid #20343c;padding:30px 20px;display:flex;flex-direction:column;gap:30px}
     .brand img{display:block;width:158px;height:auto;background:#fff;border-radius:5px;padding:5px}
     .nav-label{font-size:10px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:#7e9ba2;margin:0 10px 10px}
     nav a{display:block;color:#a8bec1;text-decoration:none;padding:10px 11px;font-size:13px;border-radius:7px;margin-bottom:3px}
