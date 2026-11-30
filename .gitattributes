@@ -5,4 +5,4 @@
 /template-nsp-dark.html -export-ignore
 /template-nsp-light.html -export-ignore
 /README.md -export-ignore
-/LICENSE -export-ignore
+/LICENSE -text -export-ignore
