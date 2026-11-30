@@ -1,3 +1,9 @@
+## [0.6.1] - Build 20261130.2 - 2026-11-30
+
+### Lizenz
+- Das Projekt steht unter der GNU General Public License Version 3 (GPL-3.0-only).
+- Der vollständige Lizenztext ist im Repository, im Anwenderpaket und in den Quellarchiven enthalten.
+
 ## [0.6.0] - Build 20261130.1 - 2026-11-30
 
 ### Neu

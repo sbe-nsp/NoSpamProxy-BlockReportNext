@@ -1,4 +1,6 @@
-﻿$script:NspODataBaseUrl = $null
+﻿# SPDX-License-Identifier: GPL-3.0-only
+
+$script:NspODataBaseUrl = $null
 $script:NspODataApiKey = $null
 $script:NspODataToken = $null
 $script:NspODataTokenExpiry = [DateTimeOffset]::MinValue

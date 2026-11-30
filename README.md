@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.1/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.1/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.6.1/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.0">Release 0.6.0</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.1">Release 0.6.1</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -152,7 +152,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter- und A
 
 ## Installation
 
-Das [Anwenderpaket 0.6.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.6.0/NoSpamProxy-BlockReportNext-v0.6.0-build20261130.1.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen und die README.
+Das [Anwenderpaket 0.6.1](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.6.1/NoSpamProxy-BlockReportNext-v0.6.1-build20261130.2.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -351,6 +351,10 @@ Für geplante Ausführungen müssen die eigene OData-Basis-URL und die SMTP-Para
 
 Die API wird ausschließlich mit GET-Abfragen verwendet. API-Antworten und Empfängeradressen werden nicht in Logs oder Testdokumentation geschrieben. Report-Dateien für E-Mail und PDF liegen temporär im Benutzer-Tempverzeichnis und werden nach Abschluss entfernt; `-NoSend` schreibt nur die ausdrücklich angegebene HTML-Ausgabe dauerhaft.
 
+## Lizenz
+
+Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE), ausschließlich Version 3 (`GPL-3.0-only`). Die Lizenz gewährt keine zusätzlichen Markenrechte an Namen oder Logos.
+
 ## Version
 
-Aktuelle Version: **0.6.0, Build 20261130.1 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.0).
+Aktuelle Version: **0.6.1, Build 20261130.2 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.6.1).

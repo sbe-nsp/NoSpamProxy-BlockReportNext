@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = "Stop"
+﻿# SPDX-License-Identifier: GPL-3.0-only
+
+$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Add-Type -AssemblyName System.Web
 . (Join-Path $root "ReportOData.ps1")

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root "ReportOData.ps1")

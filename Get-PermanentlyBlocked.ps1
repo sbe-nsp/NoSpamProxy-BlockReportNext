@@ -1,4 +1,6 @@
-﻿<#
+﻿# SPDX-License-Identifier: GPL-3.0-only
+
+<#
 .SYNOPSIS
 Erstellt einen OData-basierten NoSpamProxy-Bericht mit optionalem Zeitraumvergleich.
 .DESCRIPTION
@@ -101,7 +103,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.6.0 (Build 20261130.1, 2026-11-30)"
+$reportVersion = "0.6.1 (Build 20261130.2, 2026-11-30)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
