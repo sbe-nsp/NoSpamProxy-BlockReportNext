@@ -96,6 +96,7 @@ function New-TestPeriod {
         SandboxEvidence = $analysis; DeepFileEvidence = $analysis
         UrlVisitCounts = @{ True = 0 }; ObservedUrls = @{ Total = 0; Malicious = 0 }; RecalledMessages = 0
         AttachmentCounts = @{}; TotalAttachments = 0
+        TlsIncoming = @{}; TlsOutgoing = @{}
     }
 }
 
@@ -136,6 +137,15 @@ $current.AttachmentCounts = @{
 $current.TotalAttachments = 4
 $previous.AttachmentCounts = @{ "application/pdf" = @{ Total = 2; Status = @{ Success = 2 }; Quarantined = 0 } }
 $previous.TotalAttachments = 2
+$current.TlsIncoming = @{
+    Tls12 = @{ Total = 3; Ciphers = @{ TLS_A = 2; "TLS_<test>" = 1 } }
+    Tls13 = @{ Total = 1; Ciphers = @{ TLS_C = 1 } }
+}
+$previous.TlsIncoming = @{
+    Tls12 = @{ Total = 4; Ciphers = @{ TLS_A = 4 } }
+    Tls11 = @{ Total = 1; Ciphers = @{ TLS_OLD = 1 } }
+}
+$current.TlsOutgoing = @{ Tls13 = @{ Total = 2; Ciphers = @{ TLS_C = 2 } } }
 
 $data = [pscustomobject]@{ Current = $current; Comparison = $previous; TopSpammers = @() }
 $current.MessageTotal = 150
@@ -229,7 +239,8 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         $decodedHtml = [Net.WebUtility]::HtmlDecode($html)
         Assert-True ($global:NspFixtureArguments.NoComparison) "$design must disable comparison data retrieval."
         Assert-True (-not ($decodedHtml -match 'Vergleich|Differenz|Änderung|Veränderung|\{\{|BEGIN_COMPARISON|END_COMPARISON')) "$design must not show comparison content or unresolved markers."
-        Assert-True ($html.Contains("Nachrichtentracks") -and $html.Contains(">150<") -and $html.Contains("application/pdf") -and $html.Contains("Sandbox-Analyse")) "$design must retain current KPIs, MIME details and report sections."
+        Assert-True ($html.Contains("Nachrichtentracks") -and $html.Contains(">150<") -and $html.Contains("application/pdf") -and $html.Contains("Sandbox-Analyse") -and $html.Contains("TLS beim Empfang") -and $html.Contains("TLS bei erfolgreicher Zustellung")) "$design must retain current KPIs, TLS, MIME details and report sections."
+        Assert-True ($decodedHtml.Contains("TLS 1.2") -and -not $decodedHtml.Contains("TLS_OLD")) "$design must show only current TLS groups without comparison."
         Assert-True ($decodedHtml -match "<td>Alle Anhänge</td><td class='num'>4</td></tr>" -and
             $decodedHtml -match "<td>Anteil an allen Anhängen</td><td class='num'>75,00%</td></tr>") "$design must render current-only counts and percentages."
     }
@@ -290,6 +301,15 @@ Assert-True (-not ($content -match "<h2>[1-9]\. ")) "Report panel headings must 
 foreach ($id in @("status", "reasons", "filter", "malware", "sandbox", "urls", "recall", "deepfile", "mime")) {
     Assert-True ($raw.Contains("id='$id'")) "Missing navigation target: $id"
 }
+$tls = [regex]::Match($content, "(?s)<section class='panel' id='tls-incoming'>.*?</section>").Value
+Assert-True ($tls -match "TLS 1\.2.*?Aktuell: 3 · Vergleich: 4" -and
+    $tls -match "<td>TLS_A</td><td class='num'>2</td><td class='num'>4</td>" -and
+    $tls -match "TLS 1\.1.*?Aktuell: 0 · Vergleich: 1") "TLS panels must group both periods by protocol and cipher, including comparison-only groups."
+Assert-True ($raw.Contains("TLS_&lt;test&gt;") -and -not $raw.Contains("TLS_<test>")) "TLS labels must be HTML encoded."
+Assert-True ($content.Contains("Zustellversuche mit Status Success") -and $content.Contains("keine eindeutig gezählte SMTP-Verbindung")) "TLS sections must explain the actual counting units."
+Assert-True ($tls.Contains("<details class='tls-details'>") -and -not ($tls -match "<details[^>]*\sopen")) "TLS groups must be initially collapsed in HTML."
+$emptyTls = New-NspTlsPanel -Title "TLS" -Id "tls" -Current @{} -Previous @{} -ShowComparison $false -Footnote "Test"
+Assert-True ($emptyTls.Contains("Keine TLS-Daten im aktuellen Zeitraum.") -and -not $emptyTls.Contains("<details")) "Empty TLS data must be explained without comparison content."
 
 $rows = [System.Text.StringBuilder]::new()
 Add-NspPercentTableRow $rows "Other percentage" 30 20

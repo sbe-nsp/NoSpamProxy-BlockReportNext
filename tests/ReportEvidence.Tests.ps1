@@ -23,7 +23,31 @@ function New-OperationRow {
 }
 
 function Get-NspODataItems {
-    param($Path, $PageSize, $Query)
+    param($Path, $PageSize, $Query, $PageHandler)
+    if ($script:mode -like "tls-*") {
+        $incoming = $script:mode -ne "tls-outgoing"
+        $expectedPath = if ($incoming) { "/api/message-tracking/MessageTrackSummaries" } else { "/api/message-tracking/MessageDeliveryAttempts" }
+        $dateField = if ($incoming) { "Sent" } else { "DeliveryDate" }
+        if ($Path -ne $expectedPath -or $PageSize -ne 500 -or -not $PageHandler -or
+            $Query['$select'] -ne "Id,TlsProtocol,TlsCipherSuite" -or $Query['$orderby'] -ne "Id" -or
+            $Query['$filter'] -notmatch "^$dateField ge .* and $dateField lt " -or
+            (($Query['$filter'] -match "Status eq 'Success'") -eq $incoming)) {
+            throw "TLS request must use the correct entity, period, status and streaming query."
+        }
+        if ($script:mode -eq "tls-missing") {
+            [void](& $PageHandler @([pscustomobject]@{ Id = 1; TlsProtocol = "Tls12" }))
+            return
+        }
+        [void](& $PageHandler @(
+            [pscustomobject]@{ Id = 1; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_A" }
+            [pscustomobject]@{ Id = 2; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_B" }
+        ))
+        [void](& $PageHandler @(
+            [pscustomobject]@{ Id = 3; TlsProtocol = "Tls12"; TlsCipherSuite = "TLS_A" }
+            [pscustomobject]@{ Id = 4; TlsProtocol = $null; TlsCipherSuite = $null }
+        ))
+        return
+    }
     if ($Path -ne "/api/message-tracking/MessageOperations" -or $PageSize -ne 500) {
         throw "Operation records must use 500-row pages."
     }
@@ -82,6 +106,23 @@ function Get-NspODataApplyRows {
     [pscustomobject]@{ MessageTrackId = "222"; MessageTrackSummary = @{ MailId = $null }; n = 1 }
     [pscustomobject]@{ MessageTrackId = "333"; MessageTrackSummary = @{ MailId = "mail-a" }; n = 1 }
 }
+
+$script:mode = "tls-incoming"
+$incoming = Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end
+Assert-True ($incoming["Tls12"].Total -eq 3 -and $incoming["Tls12"].Ciphers["TLS_A"] -eq 2 -and
+    $incoming["Tls12"].Ciphers["TLS_B"] -eq 1) "TLS counts must aggregate protocols and cipher suites across pages."
+Assert-True ($incoming["(nicht angegeben)"].Ciphers["(nicht angegeben)"] -eq 1) "Missing TLS fields must be retained as unspecified, not interpreted as plaintext."
+$script:mode = "tls-outgoing"
+$outgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $script:start -EndUtc $script:end
+Assert-True ($outgoing["Tls12"].Total -eq 3) "Outgoing TLS counts must process successful delivery attempts."
+$script:mode = "tls-missing"
+$rejected = $false
+try { Get-NspTlsCounts -Direction Incoming -StartUtc $script:start -EndUtc $script:end | Out-Null }
+catch {
+    if ($_.Exception.Message -like "*required field 'TlsCipherSuite'*") { $rejected = $true } else { throw }
+}
+Assert-True $rejected "A missing selected TLS property must fail explicitly."
+$script:mode = "analysis"
 
 $script:checkStreaming = $true
 Get-NspOperationRecords -OperationType "SandboxAnalysis" -StartUtc $script:start -EndUtc $script:end | ForEach-Object { $script:consumed++ }

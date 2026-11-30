@@ -424,6 +424,54 @@ function ConvertTo-NspODataDate {
     return $Date.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 }
 
+function Get-NspTlsCounts {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet("Incoming", "Outgoing")][string] $Direction,
+        [Parameter(Mandatory = $true)][DateTime] $StartUtc,
+        [Parameter(Mandatory = $true)][DateTime] $EndUtc
+    )
+
+    $from = ConvertTo-NspODataDate $StartUtc
+    $to = ConvertTo-NspODataDate $EndUtc
+    if ($Direction -eq "Incoming") {
+        $path = "/api/message-tracking/MessageTrackSummaries"
+        $filter = "Sent ge $from and Sent lt $to"
+    }
+    else {
+        $path = "/api/message-tracking/MessageDeliveryAttempts"
+        $filter = "DeliveryDate ge $from and DeliveryDate lt $to and Status eq 'Success'"
+    }
+
+    $counts = @{}
+    $processPage = {
+        param($Items)
+        foreach ($item in $Items) {
+            foreach ($field in @("Id", "TlsProtocol", "TlsCipherSuite")) {
+                if ($null -eq $item.PSObject.Properties[$field]) {
+                    throw "OData TLS data for '$path' did not contain the required field '$field'."
+                }
+            }
+            if ($null -eq $item.Id) { throw "OData TLS data for '$path' contained a missing Id." }
+            $protocol = [string]$item.TlsProtocol
+            $cipher = [string]$item.TlsCipherSuite
+            if ([string]::IsNullOrWhiteSpace($protocol)) { $protocol = "(nicht angegeben)" }
+            if ([string]::IsNullOrWhiteSpace($cipher)) { $cipher = "(nicht angegeben)" }
+            if (-not $counts.ContainsKey($protocol)) {
+                $counts[$protocol] = @{ Total = [long]0; Ciphers = @{} }
+            }
+            $counts[$protocol].Total++
+            Add-NspCount $counts[$protocol].Ciphers $cipher 1
+        }
+        return $false
+    }
+    Get-NspODataItems -Path $path -PageSize 500 -Query @{
+        "`$filter" = $filter
+        "`$select" = "Id,TlsProtocol,TlsCipherSuite"
+        "`$orderby" = "Id"
+    } -PageHandler $processPage
+    return $counts
+}
+
 function Get-NspOperationRecords {
     param(
         [Parameter(Mandatory = $true)][string] $OperationType,
@@ -894,6 +942,10 @@ function Get-NspODataPeriodReportData {
     $deepFileEvidence = Get-NspAnalysisEvidence -OperationType "DeepFileAnalysis" -StartUtc $StartUtc -EndUtc $EndUtc
     Write-NspODataProgress "Erkannte URLs"
     $observedUrls = Get-NspObservedUrlCounts -StartUtc $StartUtc -EndUtc $EndUtc
+    Write-NspODataProgress "TLS-Empfang"
+    $tlsIncoming = Get-NspTlsCounts -Direction Incoming -StartUtc $StartUtc -EndUtc $EndUtc
+    Write-NspODataProgress "TLS-Zustellung"
+    $tlsOutgoing = Get-NspTlsCounts -Direction Outgoing -StartUtc $StartUtc -EndUtc $EndUtc
 
     return [pscustomobject]@{
         StartUtc = $StartUtc
@@ -917,6 +969,8 @@ function Get-NspODataPeriodReportData {
         DeepFileEvidence = $deepFileEvidence
         ObservedUrls = $observedUrls
         UrlVisitCounts = $visitCounts
+        TlsIncoming = $tlsIncoming
+        TlsOutgoing = $tlsOutgoing
     }
 }
 

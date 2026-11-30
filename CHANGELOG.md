@@ -1,3 +1,13 @@
+## [0.6.0] - Build 20261130.1 - 2026-11-30
+
+### Neu
+- TLS-Versionen und zugehörige Cipher Suites werden getrennt für Empfang und erfolgreiche Zustellung im Bericht ausgewiesen (#1).
+- Die Protokollgruppen sind im HTML aufklappbar und im PDF geöffnet; alle drei Vorlagen und die Vergleichsoptionen werden unterstützt.
+
+### Hinweise
+- Gezählt werden Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche, nicht eindeutig identifizierte SMTP-Verbindungen. Fehlende TLS-Angaben werden nicht als unverschlüsselte Verbindungen interpretiert.
+- TLS-Daten werden vollständig und seitenweise gelesen; dies kann die Laufzeit bei großen Datenmengen erhöhen. Eine Sicherheitsbewertung der Cipher Suites erfolgt nicht.
+
 ## [0.5.0] - Build 20261127.6 - 2026-11-27
 
 ### Neu

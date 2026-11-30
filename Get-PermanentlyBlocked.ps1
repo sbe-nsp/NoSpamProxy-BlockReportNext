@@ -7,6 +7,8 @@ der HTML-Bericht lokal gespeichert, ohne eine E-Mail zu versenden. Der PAT muss 
 Standardmäßig vergleicht der Bericht zwei gleich lange, vollständige UTC-Zeiträume.
 Der aktuelle UTC-Tag ist nicht enthalten.
 Nicht belegbare Kennzahlen werden als - angezeigt. MIME-Details sind im HTML aufklappbar und im PDF geöffnet.
+TLS-Versionen und Cipher Suites werden für Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche ausgewiesen.
+Diese Datensätze sind keine eindeutig gezählten SMTP-Verbindungen.
 Das eingebettete Logo erfordert keine separate Bilddatei.
 .PARAMETER Help
 Zeigt diese ausführliche Hilfe an, ohne einen Bericht zu erstellen oder die API aufzurufen.
@@ -99,7 +101,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.5.0 (Build 20261127.6, 2026-11-27)"
+$reportVersion = "0.6.0 (Build 20261130.1, 2026-11-30)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -430,6 +432,51 @@ function New-NspOverview {
 "@
 }
 
+function New-NspTlsPanel {
+    param(
+        [Parameter(Mandatory = $true)][string] $Title,
+        [Parameter(Mandatory = $true)][string] $Id,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.IDictionary] $Current,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.IDictionary] $Previous,
+        [Parameter(Mandatory = $true)][bool] $ShowComparison,
+        [Parameter(Mandatory = $true)][string] $Footnote
+    )
+
+    $html = [Text.StringBuilder]::new()
+    [void]$html.AppendLine("<section class='panel' id='$(ConvertTo-NspHtml $Id)'><h2>$(ConvertTo-NspHtml $Title)</h2>")
+    $protocols = @(@($Current.Keys) + @($Previous.Keys) | Sort-Object -Unique)
+    if ($protocols.Count -eq 0) {
+        $emptyText = if ($ShowComparison) { "Keine TLS-Daten in den ausgewählten Zeiträumen." } else { "Keine TLS-Daten im aktuellen Zeitraum." }
+        [void]$html.AppendLine("<p>$emptyText</p>")
+    }
+    foreach ($protocol in $protocols) {
+        $currentBucket = $Current[$protocol]
+        $previousBucket = $Previous[$protocol]
+        $currentTotal = if ($currentBucket) { [long]$currentBucket.Total } else { [long]0 }
+        $previousTotal = if ($previousBucket) { [long]$previousBucket.Total } else { [long]0 }
+        $currentCiphers = if ($currentBucket) { $currentBucket.Ciphers } else { @{} }
+        $previousCiphers = if ($previousBucket) { $previousBucket.Ciphers } else { @{} }
+        $displayProtocol = switch ($protocol) {
+            "Tls" { "TLS 1.0" }
+            "Tls11" { "TLS 1.1" }
+            "Tls12" { "TLS 1.2" }
+            "Tls13" { "TLS 1.3" }
+            default { $protocol }
+        }
+        $comparisonCount = if ($ShowComparison) { " · Vergleich: $(Format-NspCount $previousTotal)" } else { "" }
+        $headers = if ($ShowComparison) { "<th class='num'>Vergleich</th><th class='num'>Differenz</th><th class='num'>Änderung</th>" } else { "" }
+        $rows = [Text.StringBuilder]::new()
+        $ciphers = @(@($currentCiphers.Keys) + @($previousCiphers.Keys) | Sort-Object -Unique)
+        foreach ($cipher in $ciphers) {
+            Add-NspCountTableRow -ShowComparison:$ShowComparison $rows $cipher `
+                (Get-NspDictionaryCount $currentCiphers $cipher) (Get-NspDictionaryCount $previousCiphers $cipher)
+        }
+        [void]$html.AppendLine("<details class='tls-details'><summary>$(ConvertTo-NspHtml $displayProtocol) <span class='tls-counts'>Aktuell: $(Format-NspCount $currentTotal)$comparisonCount</span></summary><div class='table-wrap'><table><thead><tr><th>Cipher Suite</th><th class='num'>Aktuell</th>$headers</tr></thead><tbody>$rows</tbody></table></div></details>")
+    }
+    [void]$html.AppendLine("<p class='footnote'>$(ConvertTo-NspHtml $Footnote)</p></section>")
+    return $html.ToString()
+}
+
 function New-NspReportContent {
     param([Parameter(Mandatory = $true)] $ReportData)
 
@@ -664,6 +711,13 @@ function New-NspReportContent {
     Add-NspPanel -ShowComparison:$showComparison -Id "deepfile" $content "32Guards DeepFile Analyzer" $deepRows.ToString() `
         "Als bestätigter Fund zählt ausschließlich ein expliziter Infected-Status auf Ergebnisebene. Übersprungene oder unbekannte Ergebnisse werden nicht als malwarefrei gezählt."
 
+    [void]$content.AppendLine((New-NspTlsPanel -Title "TLS beim Empfang" -Id "tls-incoming" `
+        -Current $current.TlsIncoming -Previous $previous.TlsIncoming -ShowComparison $showComparison `
+        -Footnote "Gezählt werden Nachrichtentracks nach Sendedatum (Sent), unabhängig vom späteren Zustellstatus. Ein Track ist keine eindeutig gezählte SMTP-Verbindung; aufgeteilte oder fehlende Tracking-Daten können die Zahlen beeinflussen. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+    [void]$content.AppendLine((New-NspTlsPanel -Title "TLS bei erfolgreicher Zustellung" -Id "tls-outgoing" `
+        -Current $current.TlsOutgoing -Previous $previous.TlsOutgoing -ShowComparison $showComparison `
+        -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+
     $mimeRows = [System.Text.StringBuilder]::new()
     $mimeDetails = [System.Text.StringBuilder]::new()
     Add-NspCountTableRow -ShowComparison:$showComparison $mimeRows "Alle Anhänge" $current.TotalAttachments $previous.TotalAttachments
@@ -837,6 +891,7 @@ try {
         else {
             $pdfHtmlPath = Join-Path $temporaryRoot "report-print.html"
             $pdfHtml = $templateHtml.Replace("<details class='mime-details'>", "<details class='mime-details' open>")
+            $pdfHtml = $pdfHtml.Replace("<details class='tls-details'>", "<details class='tls-details' open>")
             [IO.File]::WriteAllText($pdfHtmlPath, $pdfHtml, [Text.UTF8Encoding]::new($false))
             & $edgePath --headless --disable-gpu --no-first-run --no-default-browser-check "--user-data-dir=$pdfProfile" --no-pdf-header-footer --disable-print-preview --kiosk-printing "--print-to-pdf=$pdfPath" ([Uri]::new($pdfHtmlPath).AbsoluteUri) | Out-Null
             $pdfReady = ($LASTEXITCODE -eq 0) -and (Test-NspPdfReady -FilePath $pdfPath)
