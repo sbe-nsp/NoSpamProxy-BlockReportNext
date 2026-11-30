@@ -119,7 +119,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.7.1 (Build 20261130.5, 2026-11-30)"
+$reportVersion = "0.7.2 (Build 20261130.6, 2026-11-30)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -215,16 +215,21 @@ function Add-NspCountTableRow {
         [AllowNull()] $Current,
         [AllowNull()] $Previous,
         [string] $Unit = "",
-        [bool] $ShowComparison = $true
+        [bool] $ShowComparison = $true,
+        [AllowNull()][Nullable[int]] $TlsStrength = $null
     )
 
     $safeLabel = ConvertTo-NspHtml $Label
+    $rowStart = if ($null -ne $TlsStrength) {
+        $count = ([long]$Current).ToString([Globalization.CultureInfo]::InvariantCulture)
+        "<tr data-strength='$TlsStrength' data-count='$count'>"
+    } else { "<tr>" }
     if (-not $ShowComparison) {
-        [void]$Builder.AppendLine("<tr><td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td></tr>")
+        [void]$Builder.AppendLine("$rowStart<td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td></tr>")
         return
     }
     if ($null -eq $Current -or $null -eq $Previous) {
-        [void]$Builder.AppendLine("<tr><td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td><td class='num'>$(Format-NspCount $Previous)$Unit</td><td class='num'>-</td><td class='num'>-</td></tr>")
+        [void]$Builder.AppendLine("$rowStart<td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td><td class='num'>$(Format-NspCount $Previous)$Unit</td><td class='num'>-</td><td class='num'>-</td></tr>")
         return
     }
 
@@ -234,7 +239,7 @@ function Add-NspCountTableRow {
     $change = if ($previousValue -eq 0) { "-" } else { Format-NspPercent (($delta / $previousValue) * 100) }
     $deltaText = if ($delta -gt 0) { "+" + (Format-NspCount $delta) } else { Format-NspCount $delta }
     $deltaText += $Unit
-    [void]$Builder.AppendLine("<tr><td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td><td class='num'>$(Format-NspCount $Previous)$Unit</td><td class='num'>$deltaText</td><td class='num'>$change</td></tr>")
+    [void]$Builder.AppendLine("$rowStart<td>$safeLabel</td><td class='num'>$(Format-NspCount $Current)$Unit</td><td class='num'>$(Format-NspCount $Previous)$Unit</td><td class='num'>$deltaText</td><td class='num'>$change</td></tr>")
 }
 
 function Add-NspPercentTableRow {
@@ -450,6 +455,26 @@ function New-NspOverview {
 "@
 }
 
+function Get-NspTlsStrengthRank {
+    param([Parameter(Mandatory = $true)][string] $Cipher)
+
+    if ($Cipher -eq "TLS_NULL_WITH_NULL_NULL") { return 10 }
+    if ($Cipher -match '^TLS_(AES_(128|256)_(GCM|CCM|CCM_8)_SHA(256|384)|CHACHA20_POLY1305_SHA256)$') {
+        $bits = if ($Cipher -match 'AES_256') { 2 } else { 1 }
+        return 60 + $bits
+    }
+    if ($Cipher -notmatch '^TLS_(ECDHE_RSA|ECDHE_ECDSA|ECDHE_PSK|DHE_RSA|DHE_DSS|DHE_PSK|RSA_PSK|RSA|PSK|DH_RSA|DH_DSS|ECDH_RSA|ECDH_ECDSA|DH_anon|ECDH_anon)(?:_EXPORT)?_WITH_(AES_(128|256)_(GCM|CCM_8|CCM|CBC)|ARIA_(128|256)_(GCM|CBC)|CAMELLIA_(128|256)_(GCM|CBC)|CHACHA20_POLY1305|3DES_EDE_CBC|DES_CBC|RC4_128|RC4_40|DES40_CBC|NULL)(?:_(SHA384|SHA256|SHA|MD5))?$') {
+        return 0
+    }
+    if ($Cipher -match 'anon|_EXPORT_|_WITH_NULL') { return 10 }
+    if ($Cipher -match '3DES|_DES|_RC4') { return 20 }
+    $ephemeral = $Cipher -match '^TLS_(ECDHE|DHE)_'
+    $aead = $Cipher -match '_(GCM|CCM|CCM_8|POLY1305)(_|$)'
+    $tier = if ($aead -and $ephemeral) { 6 } elseif ($aead) { 5 } elseif ($ephemeral) { 4 } else { 3 }
+    $bits = if ($Cipher -match '_(AES|ARIA|CAMELLIA)_256_') { 2 } else { 1 }
+    return ($tier * 10) + $bits
+}
+
 function New-NspTlsPanel {
     param(
         [Parameter(Mandatory = $true)][string] $Title,
@@ -484,13 +509,17 @@ function New-NspTlsPanel {
         $comparisonCount = if ($ShowComparison) { " · Vergleich: $(Format-NspCount $previousTotal)" } else { "" }
         $headers = if ($ShowComparison) { "<th class='num'>Vergleich</th><th class='num'>Differenz</th><th class='num'>Änderung</th>" } else { "" }
         $rows = [Text.StringBuilder]::new()
-        $ciphers = @(@($currentCiphers.Keys) + @($previousCiphers.Keys) | Sort-Object -Unique)
+        $ciphers = @(@($currentCiphers.Keys) + @($previousCiphers.Keys) | Sort-Object -Unique |
+            ForEach-Object { [pscustomobject]@{ Name = $_; Strength = Get-NspTlsStrengthRank $_ } } |
+            Sort-Object -Property @{ Expression = { if ($_.Strength -eq 0) { -1 } else { $_.Strength } }; Descending = $true }, Name)
         foreach ($cipher in $ciphers) {
-            Add-NspCountTableRow -ShowComparison:$ShowComparison $rows $cipher `
-                (Get-NspDictionaryCount $currentCiphers $cipher) (Get-NspDictionaryCount $previousCiphers $cipher)
+            $currentCount = Get-NspDictionaryCount $currentCiphers $cipher.Name
+            Add-NspCountTableRow -ShowComparison:$ShowComparison $rows $cipher.Name `
+                $currentCount (Get-NspDictionaryCount $previousCiphers $cipher.Name) -TlsStrength $cipher.Strength
         }
-        [void]$html.AppendLine("<details class='tls-details'><summary>$(ConvertTo-NspHtml $displayProtocol) <span class='tls-counts'>Aktuell: $(Format-NspCount $currentTotal)$comparisonCount</span></summary><div class='table-wrap'><table><thead><tr><th>Cipher Suite</th><th class='num'>Aktuell</th>$headers</tr></thead><tbody>$rows</tbody></table></div></details>")
+        [void]$html.AppendLine("<details class='tls-details'><summary>$(ConvertTo-NspHtml $displayProtocol) <span class='tls-counts'>Aktuell: $(Format-NspCount $currentTotal)$comparisonCount</span></summary><label class='tls-sort-control' hidden>Sortierung: <select class='tls-sort' aria-label='Cipher-Suites sortieren'><option value='strength-desc'>Stärke absteigend</option><option value='strength-asc'>Stärke aufsteigend</option><option value='count-desc'>Anzahl aktuell absteigend</option><option value='count-asc'>Anzahl aktuell aufsteigend</option></select></label><div class='table-wrap'><table><thead><tr><th>Cipher Suite</th><th class='num'>Aktuell</th>$headers</tr></thead><tbody>$rows</tbody></table></div></details>")
     }
+    [void]$html.AppendLine("<p class='footnote'>Die Reihenfolge ist eine grobe Einordnung anhand von Schlüsselaustausch, Verschlüsselungsverfahren und Schlüssellänge, keine Sicherheitsbewertung. Nicht erkannte oder fehlende Angaben stehen bei der Stärkesortierung zuletzt.</p>")
     [void]$html.AppendLine("<p class='footnote'>$(ConvertTo-NspHtml $Footnote)</p></section>")
     return $html.ToString()
 }
@@ -736,6 +765,38 @@ function New-NspReportContent {
         [void]$content.AppendLine((New-NspTlsPanel -Title "TLS bei erfolgreicher Zustellung" -Id "tls-outgoing" `
             -Current $current.TlsOutgoing -Previous $previous.TlsOutgoing -ShowComparison $showComparison `
             -Footnote "Gezählt werden Zustellversuche mit Status Success nach Zustelldatum (DeliveryDate), nicht eindeutige SMTP-Verbindungen. Versuche zu Tracks mit Quell-IP 127.0.0.1 sind ausgeschlossen; Versuche zu Tracks ohne angegebene Quell-IP bleiben enthalten. Ein Versuch kann sich auf einen Empfänger beziehen; fehlende Tracking-Daten sind nicht enthalten. None und nicht angegebene Werte werden wie von der API geliefert ausgewiesen und belegen für sich keine unverschlüsselte Verbindung."))
+        [void]$content.AppendLine(@'
+<style>@media print{.tls-sort-control{display:none!important}}</style>
+<script>
+document.querySelectorAll('.tls-details').forEach(function (details) {
+    var control = details.querySelector('.tls-sort-control');
+    var select = control.querySelector('select');
+    var body = details.querySelector('tbody');
+    var rows = Array.from(body.rows);
+    control.hidden = false;
+    select.addEventListener('change', function () {
+        var mode = select.value;
+        rows.sort(function (a, b) {
+            var aStrength = Number(a.dataset.strength), bStrength = Number(b.dataset.strength);
+            if (mode.indexOf('strength') === 0) {
+                if (!aStrength || !bStrength) {
+                    if (aStrength !== bStrength) return aStrength ? -1 : 1;
+                }
+                var difference = aStrength - bStrength;
+                if (difference) return mode === 'strength-desc' ? -difference : difference;
+            } else {
+                var aCount = a.dataset.count, bCount = b.dataset.count;
+                var countDifference = aCount.length - bCount.length || (aCount < bCount ? -1 : aCount > bCount ? 1 : 0);
+                if (countDifference) return mode === 'count-desc' ? -countDifference : countDifference;
+            }
+            return rowsOriginalOrder.get(a) - rowsOriginalOrder.get(b);
+        });
+        rows.forEach(function (row) { body.appendChild(row); });
+    });
+    var rowsOriginalOrder = new Map(rows.map(function (row, index) { return [row, index]; }));
+});
+</script>
+'@)
     }
 
     $mimeRows = [System.Text.StringBuilder]::new()

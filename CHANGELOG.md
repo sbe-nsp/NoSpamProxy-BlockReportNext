@@ -1,3 +1,8 @@
+## [0.7.2] - Build 20261130.6 - 2026-11-30
+
+### Geändert
+- TLS-Cipher-Suites werden grob nach Stärke sortiert; im HTML sind Stärke und aktuelle Anzahl jeweils auf- oder absteigend wählbar (#4).
+
 ## [0.7.1] - Build 20261130.5 - 2026-11-30
 
 ### Geändert

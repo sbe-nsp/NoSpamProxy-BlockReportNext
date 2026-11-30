@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.1/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.1">Release 0.7.1</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.2">Release 0.7.2</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -137,6 +137,8 @@ Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und
 
 Die MIME-Typen und gegebenenfalls TLS-Protokollgruppen lassen sich im HTML-Bericht einzeln aufklappen und sind zunächst geschlossen. Im PDF sind ihre Details vollständig geöffnet; die Darstellung in E-Mail-Programmen hängt von deren Unterstützung für aufklappbare Bereiche ab.
 
+Die Cipher Suites werden innerhalb jeder TLS-Protokollgruppe standardmäßig grob nach Stärke absteigend sortiert. Im HTML lässt sich die Reihenfolge pro Gruppe nach Stärke oder Anzahl im aktuellen Zeitraum auf- und absteigend ändern (JavaScript erforderlich); PDF und HTML ohne JavaScript behalten die Standardsortierung. Die Einordnung bevorzugt authentifizierte AEAD-Suites mit ephemerem Schlüsselaustausch, danach andere AEAD-Suites, CBC und veraltete Verfahren; anonyme, Export- und Null-Suites folgen zuletzt. Innerhalb einer Gruppe werden 256-Bit-Suites vor 128-Bit-Suites eingeordnet, ansonsten alphabetisch. Nicht erkannte oder fehlende Angaben stehen bei der Stärkesortierung immer am Ende. Dies ist keine Sicherheitsbewertung: etwa Zertifikat, Schlüssellänge des Schlüsselaustauschs und Konfiguration sind nicht bekannt.
+
 Die Zeitfilter sind UTC. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen UTC-Tage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige UTC-Tag ist ausgeschlossen. Bei unterschiedlichen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
 
 OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Die API muss dafür `compute`, `cast` und `groupby` sowie die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
@@ -154,7 +156,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.7.1](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.1/NoSpamProxy-BlockReportNext-v0.7.1-build20261130.5.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.7.2](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.2/NoSpamProxy-BlockReportNext-v0.7.2-build20261130.6.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -356,7 +358,7 @@ Für geplante Ausführungen müssen die eigene OData-Basis-URL und die SMTP-Para
 - MalwareScan-Operationen, Analyseergebnisse und tatsächliche Malware-Funde sind getrennte Größen. Malware-Kennzahlen mit identischen Werten können in einer Zeile zusammengefasst werden; bei aktiviertem Vergleich müssen die Werte in beiden Zeiträumen identisch sein. Sandbox-Funde erfordern einen expliziten `Infected`-Ergebnisstatus; unbekannte Ergebnisse zählen nicht als bestätigter Fund.
 - Werden Nachrichtentracking-Details nach Ablauf der Aufbewahrungsfrist gelöscht, fehlen die zugehörigen Analysevorgänge im Bericht. Eine `0` bei bestätigten Sandbox-Funden bedeutet daher nicht, dass im gesamten Zeitraum keine Funde aufgetreten sind.
 - DeepFile-Analysevorgänge sind keine Dateizählung; bestätigte Nachrichtentracks sind nicht zwingend eindeutige E-Mails.
-- Die TLS-Empfangsauswertung zählt `MessageTrackSummaries` nach `Sent`, unabhängig vom späteren Zustellstatus. Die TLS-Zustellungsauswertung zählt `MessageDeliveryAttempts` mit `Status=Success` nach `DeliveryDate`. Tracks mit `ClientIPAddress` `127.0.0.1` und ihre Zustellversuche sind in beiden TLS-Auswertungen ausgeschlossen; bei fehlender Quell-IP bleiben sie enthalten. Die übrigen Berichtskennzahlen sind nicht betroffen. Das sind Nachrichtentracks bzw. Zustellversuche, keine eindeutigen SMTP-Verbindungen; Aufteilungen, mehrere Empfänger und gelöschte Tracking-Daten beeinflussen die Zahlen. `None` und fehlende TLS-Angaben belegen für sich keine unverschlüsselte Verbindung. Eine Sicherheitsbewertung der Cipher Suites erfolgt nicht.
+- Die TLS-Empfangsauswertung zählt `MessageTrackSummaries` nach `Sent`, unabhängig vom späteren Zustellstatus. Die TLS-Zustellungsauswertung zählt `MessageDeliveryAttempts` mit `Status=Success` nach `DeliveryDate`. Tracks mit `ClientIPAddress` `127.0.0.1` und ihre Zustellversuche sind in beiden TLS-Auswertungen ausgeschlossen; bei fehlender Quell-IP bleiben sie enthalten. Die übrigen Berichtskennzahlen sind nicht betroffen. Das sind Nachrichtentracks bzw. Zustellversuche, keine eindeutigen SMTP-Verbindungen; Aufteilungen, mehrere Empfänger und gelöschte Tracking-Daten beeinflussen die Zahlen. `None` und fehlende TLS-Angaben belegen für sich keine unverschlüsselte Verbindung. Die Sortierreihenfolge ersetzt keine Sicherheitsbewertung.
 
 ## Sicherheit und Datenschutz
 
@@ -368,4 +370,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.7.1, Build 20261130.5 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.1).
+Aktuelle Version: **0.7.2, Build 20261130.6 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.2).

@@ -365,6 +365,24 @@ Assert-True ($tls.Contains("<details class='tls-details'>") -and -not ($tls -mat
 $emptyTls = New-NspTlsPanel -Title "TLS" -Id "tls" -Current @{} -Previous @{} -ShowComparison $false -Footnote "Test"
 Assert-True ($emptyTls.Contains("Keine TLS-Daten im aktuellen Zeitraum.") -and -not $emptyTls.Contains("<details")) "Empty TLS data must be explained without comparison content."
 
+$sortCurrent = @{ Tls12 = @{ Total = 14; Ciphers = @{
+    "TLS_RSA_WITH_AES_256_CBC_SHA" = 8
+    "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" = 3
+    "TLS_RSA_WITH_NULL_SHA" = 2
+    "TLS_UNKNOWN" = 1
+} } }
+$sortPrevious = @{ Tls12 = @{ Total = 5; Ciphers = @{ "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256" = 5 } } }
+$sortPanel = New-NspTlsPanel -Title "TLS" -Id "tls" -Current $sortCurrent -Previous $sortPrevious -ShowComparison $true -Footnote "Test"
+$sortRows = @([regex]::Matches($sortPanel, "<tr data-strength='(\d+)' data-count='(\d+)'><td>([^<]+)</td>"))
+$sortNames = @($sortRows | ForEach-Object { $_.Groups[3].Value })
+Assert-True (($sortNames -join ',') -eq 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_AES_256_CBC_SHA,TLS_RSA_WITH_NULL_SHA,TLS_UNKNOWN') "TLS ciphers must default to strongest first and keep unknown suites last."
+Assert-True ($sortRows[1].Groups[2].Value -eq '0' -and $sortRows[2].Groups[2].Value -eq '8') "TLS sort metadata must use the current period, including comparison-only ciphers."
+Assert-True ((Get-NspTlsStrengthRank 'TLS_NULL_WITH_NULL_NULL') -lt (Get-NspTlsStrengthRank 'TLS_RSA_WITH_3DES_EDE_CBC_SHA') -and
+    (Get-NspTlsStrengthRank 'TLS_DH_anon_WITH_AES_256_GCM_SHA384') -lt (Get-NspTlsStrengthRank 'TLS_RSA_WITH_AES_128_CBC_SHA') -and
+    (Get-NspTlsStrengthRank 'TLS_FUTURE_CIPHER') -eq 0) "Null, anonymous and unknown suites must not be ranked as modern authenticated ciphers."
+Assert-True ($sortPanel.Contains("value='strength-asc'") -and $sortPanel.Contains("value='count-desc'") -and
+    $sortPanel.Contains("value='count-asc'") -and $sortPanel.Contains("hidden")) "Each TLS group must provide optional sorting with a static fallback."
+
 $rows = [System.Text.StringBuilder]::new()
 Add-NspPercentTableRow $rows "Other percentage" 30 20
 Assert-True ($rows.ToString() -match "<td class='num'>10,00 PP</td><td class='num'>50,00%</td>") "Other percentage differences must remain in percentage points."
