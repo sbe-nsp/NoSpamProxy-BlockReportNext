@@ -38,9 +38,11 @@ ReportRecipients oder ReportSubject kombinierbar.
 .PARAMETER OutputPath
 Zieldateipfad für den HTML-Bericht; bei -NoSend erforderlich und sonst nicht zulässig.
 .PARAMETER Days
-Anzahl vollständiger UTC-Tage im aktuellen Zeitraum. Standard: 14.
+Anzahl vollständiger UTC-Tage im aktuellen Zeitraum. Standard: 14. Nicht mit -Hours kombinierbar.
+.PARAMETER Hours
+Anzahl Stunden rückwärts ab dem aktuellen UTC-Zeitpunkt. Der Vergleich umfasst standardmäßig dieselbe Stundenanzahl.
 .PARAMETER ComparisonDays
-Anzahl vollständiger UTC-Tage im unmittelbar vorhergehenden Vergleichszeitraum. Standard: Wert von -Days.
+Anzahl Tage im unmittelbar vorhergehenden Vergleichszeitraum. Standard: gleiche Länge wie der aktuelle Zeitraum.
 .PARAMETER NoComparison
 Deaktiviert die Abfrage und Darstellung des Vergleichs. Nicht mit -ComparisonDays kombinierbar.
 .PARAMETER tlsReport
@@ -63,6 +65,9 @@ muss durch die eigene Service-API-Basis-URL ersetzt werden.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -NoSend -OutputPath "$env:TEMP\report.html"
 Vergleicht die letzten sieben vollständigen UTC-Tage mit den sieben Tagen davor.
+.EXAMPLE
+.\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Hours 6 -NoSend -OutputPath "$env:TEMP\report.html"
+Vergleicht die letzten sechs Stunden bis jetzt mit den sechs Stunden davor.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -ComparisonDays 14 -NoSend -OutputPath "$env:TEMP\report.html"
 Vergleicht sieben aktuelle Tage mit den 14 unmittelbar davorliegenden Tagen anhand der Gesamtzahlen.
@@ -100,11 +105,16 @@ param(
     [ValidateRange(1, 2147483647)]
     [int] $Days = 14,
     [ValidateRange(1, 2147483647)]
+    [int] $Hours,
+    [ValidateRange(1, 2147483647)]
     [int] $ComparisonDays = $Days,
     [switch] $NoComparison,
     [switch] $tlsReport
 )
 
+if ($PSBoundParameters.ContainsKey("Hours") -and $PSBoundParameters.ContainsKey("Days")) {
+    throw "-Hours cannot be combined with -Days."
+}
 if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
     throw "-NoComparison cannot be combined with -ComparisonDays."
 }
@@ -123,7 +133,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.7.4 (Build 20261201.2, 2026-12-01)"
+$reportVersion = "0.8.0 (Build 20261201.3, 2026-12-01)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -933,26 +943,43 @@ try {
     New-Item -ItemType Directory -Path $temporaryRoot -Force | Out-Null
     Write-Host "Reading NoSpamProxy report data through OData..."
     $reportArguments = @{
-        BaseUrl = $ODataBaseUrl; ApiKey = $env:NSP_API_KEY; Days = $Days
+        BaseUrl = $ODataBaseUrl; ApiKey = $env:NSP_API_KEY
         ODataScriptPath = (Join-Path $PSScriptRoot "ReportOData.ps1"); Stopwatch = $progressClock
         TlsReport = [bool]$tlsReport
     }
-    if ($NoComparison) { $reportArguments.NoComparison = $true } else { $reportArguments.ComparisonDays = $ComparisonDays }
+    if ($PSBoundParameters.ContainsKey("Hours")) { $reportArguments.Hours = $Hours } else { $reportArguments.Days = $Days }
+    if ($NoComparison) { $reportArguments.NoComparison = $true }
+    elseif ($PSBoundParameters.ContainsKey("ComparisonDays")) { $reportArguments.ComparisonDays = $ComparisonDays }
     $reportData = Get-NspODataReportDataWithProgress @reportArguments
     Write-NspReportProgress -Status "HTML-Bericht erstellen" -Stopwatch $progressClock
-    $currentStart = $reportData.Current.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-    $currentEnd = $reportData.Current.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
 
     $kpis = New-NspKpiCards $reportData -Design $Template
     $overview = if ($Template -ne "NSP-Classic") { New-NspOverview $reportData -Design $Template } else { "" }
     $templateHtml = [IO.File]::ReadAllText($templatePath, [Text.Encoding]::UTF8)
     [void](Get-NspEmbeddedLogo $templateHtml)
 
-    $currentRange = "$currentStart bis einschließlich $currentEnd (UTC)"
+    if ($PSBoundParameters.ContainsKey("Hours")) {
+        $format = "yyyy-MM-dd HH:mm:ss"
+        $currentStart = $reportData.Current.StartUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
+        $currentEnd = $reportData.Current.EndUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
+        $currentRange = "$currentStart bis vor $currentEnd (UTC)"
+    }
+    else {
+        $currentStart = $reportData.Current.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+        $currentEnd = $reportData.Current.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+        $currentRange = "$currentStart bis einschließlich $currentEnd (UTC)"
+    }
     if ($null -ne $reportData.Comparison) {
-        $previousStart = $reportData.Comparison.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-        $previousEnd = $reportData.Comparison.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-        $previousRange = "$previousStart bis einschließlich $previousEnd (UTC)"
+        if ($PSBoundParameters.ContainsKey("Hours")) {
+            $previousStart = $reportData.Comparison.StartUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
+            $previousEnd = $reportData.Comparison.EndUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
+            $previousRange = "$previousStart bis vor $previousEnd (UTC)"
+        }
+        else {
+            $previousStart = $reportData.Comparison.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+            $previousEnd = $reportData.Comparison.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+            $previousRange = "$previousStart bis einschließlich $previousEnd (UTC)"
+        }
         $templateHtml = $templateHtml.Replace("<!-- BEGIN_COMPARISON -->", "").Replace("<!-- END_COMPARISON -->", "")
         $templateHtml = $templateHtml.Replace("{{PREVIOUS_RANGE}}", (ConvertTo-NspHtml $previousRange))
     }

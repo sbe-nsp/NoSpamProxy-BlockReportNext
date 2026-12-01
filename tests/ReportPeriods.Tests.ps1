@@ -61,6 +61,25 @@ Assert-True ($report.Comparison.EndUtc -eq $report.Current.StartUtc -and
     $report.Comparison.StartUtc -eq $report.Current.StartUtc.AddDays(-14)) "Custom comparison must span the requested adjacent days."
 Assert-True ($script:periodCalls -eq 2) "Custom comparison must query both periods."
 
+foreach ($hours in @(1, 6, 48)) {
+    $script:periodCalls = 0
+    $before = [DateTime]::UtcNow.AddSeconds(-1)
+    $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Hours $hours
+    $after = [DateTime]::UtcNow
+    Assert-True ($report.Current.EndUtc -ge $before -and $report.Current.EndUtc -le $after -and
+        $report.Current.EndUtc.Kind -eq [DateTimeKind]::Utc -and $report.Current.EndUtc.Ticks % [TimeSpan]::TicksPerSecond -eq 0) "Hourly period must end at the current UTC time, aligned with OData seconds."
+    Assert-True ($report.Current.StartUtc -eq $report.Current.EndUtc.AddHours(-$hours)) "Current hourly period length is incorrect."
+    Assert-True ($report.Comparison.EndUtc -eq $report.Current.StartUtc -and
+        $report.Comparison.StartUtc -eq $report.Comparison.EndUtc.AddHours(-$hours)) "Hourly comparison must be adjacent and equally long."
+    Assert-True ($script:topRange.StartUtc -eq $report.Current.StartUtc -and $script:topRange.EndUtc -eq $report.Current.EndUtc -and
+        $script:periodCalls -eq 2) "Hourly ranking and requests must use the same periods."
+}
+$report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Hours 6 -ComparisonDays 2
+Assert-True ($report.Comparison.EndUtc -eq $report.Current.StartUtc -and $report.Comparison.StartUtc -eq $report.Current.StartUtc.AddDays(-2)) "An explicit comparison length must remain in days for hourly reports."
+$script:periodCalls = 0
+$report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Hours 6 -NoComparison -TlsReport
+Assert-True ($null -eq $report.Comparison -and $script:periodCalls -eq 1 -and $script:tlsFlags[-1]) "Hourly reports must support TLS without comparison."
+
 $script:periodCalls = 0
 $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Days 7 -NoComparison
 Assert-True ($null -eq $report.Comparison -and $script:periodCalls -eq 1) "Disabled comparison must not query a comparison period."
@@ -87,12 +106,23 @@ foreach ($invalid in @(0, -1)) {
     try { & (Join-Path $root "Get-PermanentlyBlocked.ps1") -Help -ComparisonDays $invalid | Out-Null }
     catch [System.Management.Automation.ParameterBindingException] { $rejected = $true }
     Assert-True $rejected "The public script must reject non-positive comparison lengths."
+    $rejected = $false
+    try { Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Hours $invalid | Out-Null }
+    catch [System.Management.Automation.ParameterBindingException] { $rejected = $true }
+    Assert-True $rejected "Non-positive hour lengths must be rejected."
+    $rejected = $false
+    try { & (Join-Path $root "Get-PermanentlyBlocked.ps1") -Help -Hours $invalid | Out-Null }
+    catch [System.Management.Automation.ParameterBindingException] { $rejected = $true }
+    Assert-True $rejected "The public script must reject non-positive hour lengths."
 }
 
 foreach ($arguments in @(
         @{ Days = [int]::MaxValue },
         @{ Days = 1; ComparisonDays = [int]::MaxValue },
-        @{ Days = [int]::MaxValue; NoComparison = $true }
+        @{ Days = [int]::MaxValue; NoComparison = $true },
+        @{ Hours = [int]::MaxValue },
+        @{ Hours = 1; ComparisonDays = [int]::MaxValue },
+        @{ Hours = [int]::MaxValue; NoComparison = $true }
     )) {
     $script:initializations = 0
     $rejected = $false
@@ -118,5 +148,17 @@ foreach ($public in @($false, $true)) {
         if ($_.Exception.Message -like "*cannot be combined*") { $rejected = $true } else { throw }
     }
     Assert-True ($rejected -and $script:initializations -eq 0) "Conflicting options must fail before initialization."
+}
+foreach ($public in @($false, $true)) {
+    $script:initializations = 0
+    $rejected = $false
+    try {
+        if ($public) { & (Join-Path $root "Get-PermanentlyBlocked.ps1") -Help -Hours 6 -Days 1 | Out-Null }
+        else { Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Hours 6 -Days 1 | Out-Null }
+    }
+    catch {
+        if ($_.Exception.Message -like "*-Hours cannot be combined with -Days*") { $rejected = $true } else { throw }
+    }
+    Assert-True ($rejected -and $script:initializations -eq 0) "Conflicting hour and day options must fail before initialization."
 }
 Write-Host "Report period tests passed."

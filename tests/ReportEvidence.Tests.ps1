@@ -98,6 +98,13 @@ function Get-NspODataItems {
         New-OperationRow "one" "SandboxAnalysis" '{}' $script:end
         return
     }
+    if ($script:mode -eq "local-time") {
+        return [pscustomobject]@{
+            MessageTrackId = "one"
+            Created = $script:localCreated
+            Operation = [pscustomobject]@{ Type = "SandboxAnalysis"; Data = '{}' }
+        }
+    }
     if ($script:mode -eq "invalid-type") {
         New-OperationRow "one" "Other" '{}'
         return
@@ -205,6 +212,21 @@ $script:checkStreaming = $true
 Get-NspOperationRecords -OperationType "SandboxAnalysis" -StartUtc $script:start -EndUtc $script:end | ForEach-Object { $script:consumed++ }
 Assert-True ($script:consumed -eq 3) "Operation records must be validated and delivered as they arrive."
 $script:checkStreaming = $false
+
+$script:mode = "local-time"
+$boundary = [DateTime]::SpecifyKind([DateTime]::new(2026, 11, 27, 12, 0, 0), [DateTimeKind]::Utc)
+$script:localCreated = $boundary.AddMilliseconds(200).ToLocalTime()
+$typedRows = @(Get-NspOperationRecords -OperationType "SandboxAnalysis" -StartUtc $boundary.AddMilliseconds(100) -EndUtc $boundary.AddSeconds(1))
+Assert-True ($typedRows.Count -eq 1) "Typed local DateTime values must retain their UTC offset and subsecond precision."
+$script:localCreated = [DateTimeOffset]::new($boundary.AddMilliseconds(200)).ToOffset([TimeSpan]::FromHours(2))
+$typedRows = @(Get-NspOperationRecords -OperationType "SandboxAnalysis" -StartUtc $boundary.AddMilliseconds(100) -EndUtc $boundary.AddSeconds(1))
+Assert-True ($typedRows.Count -eq 1) "DateTimeOffset values must be compared in UTC."
+$script:localCreated = $boundary.AddSeconds(1).ToLocalTime()
+$failed = $false
+try { Get-NspOperationRecords -OperationType "SandboxAnalysis" -StartUtc $boundary -EndUtc $boundary.AddSeconds(1) | Out-Null }
+catch { if ($_.Exception.Message -like "*out-of-period Created timestamp*") { $failed = $true } else { throw } }
+Assert-True $failed "Typed timestamps at the exclusive end must still be rejected."
+$script:mode = "analysis"
 
 $sandbox = Get-NspAnalysisEvidence -OperationType "SandboxAnalysis" -StartUtc $script:start -EndUtc $script:end
 Assert-True ($sandbox.OperationCount -eq 3 -and $sandbox.UniqueTrackCount -eq 2) "Sandbox operation and case-insensitive unique track counts must be preserved."

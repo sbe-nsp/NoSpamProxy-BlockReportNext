@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.4">Release 0.7.4</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.8.0">Release 0.8.0</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -145,6 +145,8 @@ Die Cipher Suites werden innerhalb jeder TLS-Protokollgruppe standardmäßig gro
 
 Die Zeitfilter sind UTC. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen UTC-Tage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige UTC-Tag ist ausgeschlossen. Bei unterschiedlichen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
 
+Mit `-Hours 6` umfasst der aktuelle Zeitraum dagegen die letzten sechs Stunden bis zum Abrufzeitpunkt (UTC, sekundengenau); der Vergleich umfasst standardmäßig die sechs Stunden unmittelbar davor. `-Hours` und `-Days` können nicht zusammen angegeben werden. `-NoComparison` schaltet auch hier den Vergleich ab; `-ComparisonDays` legt alternativ dessen Länge in 24-Stunden-Tagen fest. Die Zeitgrenzen sind inklusiv am Anfang und exklusiv am Ende.
+
 OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Die API muss dafür `compute`, `cast` und `groupby` sowie die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
 
 ## Voraussetzungen
@@ -160,7 +162,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.7.4](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.4/NoSpamProxy-BlockReportNext-v0.7.4-build20261201.2.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.8.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.8.0/NoSpamProxy-BlockReportNext-v0.8.0-build20261201.3.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -213,6 +215,12 @@ Für sieben Tage und die sieben Tage davor:
 
 ```powershell
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
+```
+
+Für die letzten sechs Stunden und die sechs Stunden davor:
+
+```powershell
+.\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Hours 6 -NoSend -OutputPath 'C:\Reports\NoSpamProxy-Report.html'
 ```
 
 Sieben Tage mit den 14 Tagen davor vergleichen oder den Vergleich ausschalten:
@@ -344,7 +352,8 @@ Wähle die Aufgabe in der Aufgabenplanungsbibliothek aus und klicke auf **Ausfü
 | `-ReportSubject` | `NoSpamProxy: Permanently blocked report` | E-Mail-Betreff. |
 | `-ODataBaseUrl` | erforderlich | HTTPS-Basisadresse der eigenen NoSpamProxy Web App und Service-API; für `-Help` nicht erforderlich. |
 | `-Days` | `14` | Anzahl vollständiger UTC-Tage im aktuellen Zeitraum; mindestens `1`. |
-| `-ComparisonDays` | Wert von `-Days` | Anzahl der unmittelbar vorhergehenden vollständigen UTC-Tage für den Vergleich; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
+| `-Hours` | aus | Anzahl Stunden bis zum aktuellen UTC-Zeitpunkt; mindestens `1`. Nicht mit `-Days` kombinierbar. |
+| `-ComparisonDays` | Länge des aktuellen Zeitraums | Anzahl der unmittelbar vorhergehenden 24-Stunden-Tage für den Vergleich; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
 | `-NoComparison` | aus | Vergleichsabfrage und Vergleichsdarstellung vollständig deaktivieren. |
 | `-tlsReport` | aus | TLS-Auswertung für Empfang und erfolgreiche Zustellung aktivieren; berücksichtigt auch den Vergleichszeitraum, sofern dieser eingeschaltet ist. |
 | `-NoSend` | aus | Bericht ohne SMTP-Versand erstellen; nicht mit ausdrücklich angegebenen SMTP-/E-Mail-Parametern kombinierbar. |
@@ -375,4 +384,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.7.4, Build 20261201.2 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.4).
+Aktuelle Version: **0.8.0, Build 20261201.3 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.8.0).

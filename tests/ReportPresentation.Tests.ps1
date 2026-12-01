@@ -222,9 +222,9 @@ try {
     }
     $stub = @'
 function Get-NspODataReportDataWithProgress {
-    param($BaseUrl, $ApiKey, $Days, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport, $ODataScriptPath, $Stopwatch)
+    param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport, $ODataScriptPath, $Stopwatch)
     if ($global:NspFixtureFail) { throw "fixture request failed" }
-    $global:NspFixtureArguments = @{ Days = $Days; ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport }
+    $global:NspFixtureArguments = @{ Days = $Days; Hours = $Hours; HasDays = $PSBoundParameters.ContainsKey("Days"); HasComparisonDays = $PSBoundParameters.ContainsKey("ComparisonDays"); ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport }
     if ($NoComparison) {
         return [pscustomobject]@{
             Current = $global:NspFixtureReport.Current; Comparison = $null
@@ -289,6 +289,18 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
         $html = [IO.File]::ReadAllText($output)
         Assert-True (-not $global:NspFixtureArguments.TlsReport -and -not ($html -match 'tls-incoming|tls-outgoing|BEGIN_TLS_REPORT|END_TLS_REPORT')) "$design must omit TLS when explicitly disabled without comparison."
+        $arguments.Remove("Days")
+        $arguments.Remove("NoComparison")
+        $arguments.Hours = 6
+        $current.StartUtc = [DateTime]::Parse("2026-11-27T06:30:45Z").ToUniversalTime()
+        $current.EndUtc = [DateTime]::Parse("2026-11-27T12:30:45Z").ToUniversalTime()
+        $previous.StartUtc = [DateTime]::Parse("2026-11-27T00:30:45Z").ToUniversalTime()
+        $previous.EndUtc = $current.StartUtc
+        & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
+        $decodedHtml = [Net.WebUtility]::HtmlDecode([IO.File]::ReadAllText($output))
+        Assert-True ($global:NspFixtureArguments.Hours -eq 6 -and -not $global:NspFixtureArguments.HasDays -and -not $global:NspFixtureArguments.HasComparisonDays) "$design must forward the hourly mode without implicit day options."
+        Assert-True ($decodedHtml.Contains("2026-11-27 06:30:45 bis vor 2026-11-27 12:30:45 (UTC)") -and
+            $decodedHtml.Contains("2026-11-27 00:30:45 bis vor 2026-11-27 06:30:45 (UTC)")) "$design must show exact exclusive hourly boundaries for both periods."
     }
     $global:NspFixtureFail = $true
     $global:NspFixtureCompleted = 0

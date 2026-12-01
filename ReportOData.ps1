@@ -32,7 +32,8 @@ function Get-NspODataReportDataWithProgress {
     param(
         [Parameter(Mandatory = $true)][string] $BaseUrl,
         [Parameter(Mandatory = $true)][string] $ApiKey,
-        [Parameter(Mandatory = $true)][int] $Days,
+        [ValidateRange(1, 2147483647)][int] $Days = 14,
+        [ValidateRange(1, 2147483647)][int] $Hours,
         [Parameter(Mandatory = $true)][string] $ODataScriptPath,
         [Parameter(Mandatory = $true)][System.Diagnostics.Stopwatch] $Stopwatch,
         [ValidateRange(1, 2147483647)][int] $ComparisonDays = $Days,
@@ -40,12 +41,17 @@ function Get-NspODataReportDataWithProgress {
         [switch] $TlsReport
     )
 
+    if ($PSBoundParameters.ContainsKey("Hours") -and $PSBoundParameters.ContainsKey("Days")) {
+        throw "-Hours cannot be combined with -Days."
+    }
     if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
         throw "-NoComparison cannot be combined with -ComparisonDays."
     }
+    $arguments = @{ BaseUrl = $BaseUrl; ApiKey = $ApiKey; TlsReport = [bool]$TlsReport }
+    if ($PSBoundParameters.ContainsKey("Hours")) { $arguments.Hours = $Hours } else { $arguments.Days = $Days }
+    if ($NoComparison) { $arguments.NoComparison = $true }
+    elseif ($PSBoundParameters.ContainsKey("ComparisonDays")) { $arguments.ComparisonDays = $ComparisonDays }
     if ($ProgressPreference -in @("SilentlyContinue", "Ignore")) {
-        $arguments = @{ BaseUrl = $BaseUrl; ApiKey = $ApiKey; Days = $Days; TlsReport = [bool]$TlsReport }
-        if ($NoComparison) { $arguments.NoComparison = $true } else { $arguments.ComparisonDays = $ComparisonDays }
         return Get-NspODataReportData @arguments
     }
 
@@ -53,15 +59,13 @@ function Get-NspODataReportDataWithProgress {
     $async = $null
     try {
         [void]$worker.AddScript({
-            param($Path, $Url, $Key, $PeriodDays, $CompareDays, $SkipComparison, $IncludeTls)
+            param($Path, $Arguments)
             $ErrorActionPreference = "Stop"
             $ProgressPreference = "Continue"
             . $Path
             $script:NspODataProgressEnabled = $true
-            $arguments = @{ BaseUrl = $Url; ApiKey = $Key; Days = $PeriodDays; TlsReport = $IncludeTls }
-            if ($SkipComparison) { $arguments.NoComparison = $true } else { $arguments.ComparisonDays = $CompareDays }
-            Get-NspODataReportData @arguments
-        }.ToString()).AddArgument($ODataScriptPath).AddArgument($BaseUrl).AddArgument($ApiKey).AddArgument($Days).AddArgument($ComparisonDays).AddArgument([bool]$NoComparison).AddArgument([bool]$TlsReport)
+            Get-NspODataReportData @Arguments
+        }.ToString()).AddArgument($ODataScriptPath).AddArgument($arguments)
         $async = $worker.BeginInvoke()
         $nextProgress = 0
         $status = "OData-Abfrage wird vorbereitet"
@@ -557,8 +561,18 @@ function Get-NspOperationRecords {
         }
         $createdValue = Get-NspODataProperty $row "Created"
         $createdUtc = [DateTime]::MinValue
-        $parsed = [DateTime]::TryParse([string]$createdValue, [Globalization.CultureInfo]::InvariantCulture,
-            [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$createdUtc)
+        if ($createdValue -is [DateTimeOffset]) {
+            $createdUtc = $createdValue.UtcDateTime
+            $parsed = $true
+        }
+        elseif ($createdValue -is [DateTime] -and $createdValue.Kind -ne [DateTimeKind]::Unspecified) {
+            $createdUtc = $createdValue.ToUniversalTime()
+            $parsed = $true
+        }
+        else {
+            $parsed = [DateTime]::TryParse([string]$createdValue, [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$createdUtc)
+        }
         if (-not $parsed -or $createdUtc -lt $StartUtc -or $createdUtc -ge $EndUtc) {
             throw "MessageOperations returned an invalid or out-of-period Created timestamp."
         }
@@ -1046,32 +1060,49 @@ function Get-NspODataReportData {
         [Parameter(Mandatory = $true)][string] $BaseUrl,
         [Parameter(Mandatory = $true)][string] $ApiKey,
         [ValidateRange(1, 2147483647)][int] $Days = 14,
+        [ValidateRange(1, 2147483647)][int] $Hours,
         [ValidateRange(1, 2147483647)][int] $ComparisonDays = $Days,
         [switch] $NoComparison,
         [switch] $TlsReport
     )
 
+    $hourly = $PSBoundParameters.ContainsKey("Hours")
+    if ($hourly -and $PSBoundParameters.ContainsKey("Days")) {
+        throw "-Hours cannot be combined with -Days."
+    }
     if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
         throw "-NoComparison cannot be combined with -ComparisonDays."
     }
-    $todayUtc = [DateTime]::UtcNow.Date
-    $requiredDays = [long]$Days + $(if ($NoComparison) { 0 } else { [long]$ComparisonDays })
-    $availableDays = [long][Math]::Floor(($todayUtc - [DateTime]::MinValue).TotalDays)
-    if ($requiredDays -gt $availableDays) { throw "The requested days are too large to calculate valid UTC periods." }
-    $currentStart = $todayUtc.AddDays(-$Days)
+    if ($hourly) {
+        $nowUtc = [DateTime]::UtcNow
+        $currentEnd = $nowUtc.AddTicks(-($nowUtc.Ticks % [TimeSpan]::TicksPerSecond))
+        $comparisonHours = if ($PSBoundParameters.ContainsKey("ComparisonDays")) { [long]$ComparisonDays * 24 } else { [long]$Hours }
+        $requiredHours = [long]$Hours + $(if ($NoComparison) { 0 } else { $comparisonHours })
+        $availableHours = [long][Math]::Floor(($currentEnd - [DateTime]::MinValue).TotalHours)
+        if ($requiredHours -gt $availableHours) { throw "The requested hours are too large to calculate valid UTC periods." }
+        $currentStart = $currentEnd.AddHours(-$Hours)
+        $comparisonStart = if (-not $NoComparison) { $currentStart.AddHours(-$comparisonHours) }
+    }
+    else {
+        $currentEnd = [DateTime]::UtcNow.Date
+        $requiredDays = [long]$Days + $(if ($NoComparison) { 0 } else { [long]$ComparisonDays })
+        $availableDays = [long][Math]::Floor(($currentEnd - [DateTime]::MinValue).TotalDays)
+        if ($requiredDays -gt $availableDays) { throw "The requested days are too large to calculate valid UTC periods." }
+        $currentStart = $currentEnd.AddDays(-$Days)
+        $comparisonStart = if (-not $NoComparison) { $currentStart.AddDays(-$ComparisonDays) }
+    }
     Write-NspODataProgress "Verbindung vorbereiten"
     Initialize-NspOData -BaseUrl $BaseUrl -ApiKey $ApiKey
     $script:NspODataProgressPeriod = "Aktueller Zeitraum"
-    $current = Get-NspODataPeriodReportData -StartUtc $currentStart -EndUtc $todayUtc -TlsReport:$TlsReport
+    $current = Get-NspODataPeriodReportData -StartUtc $currentStart -EndUtc $currentEnd -TlsReport:$TlsReport
     $comparison = $null
     if (-not $NoComparison) {
-        $comparisonStart = $currentStart.AddDays(-$ComparisonDays)
         $script:NspODataProgressPeriod = "Vergleichszeitraum"
         $comparison = Get-NspODataPeriodReportData -StartUtc $comparisonStart -EndUtc $currentStart -TlsReport:$TlsReport
     }
     $script:NspODataProgressPeriod = "Aktueller Zeitraum"
     Write-NspODataProgress "Empfänger-Rangliste"
-    $topSpammers = @(Get-NspTopSpammers -StartUtc $currentStart -EndUtc $todayUtc)
+    $topSpammers = @(Get-NspTopSpammers -StartUtc $currentStart -EndUtc $currentEnd)
 
     return [pscustomobject]@{
         GeneratedAtUtc = [DateTime]::UtcNow

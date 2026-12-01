@@ -1,3 +1,12 @@
+## [0.8.0] - Build 20261201.3 - 2026-12-01
+
+### Neu
+- `-Hours` erstellt einen Bericht für die angegebenen Stunden bis zum aktuellen UTC-Zeitpunkt; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden Stunden.
+- `-NoComparison` und `-ComparisonDays` sind auch für Stundenberichte verfügbar. `-Hours` und `-Days` können nicht kombiniert werden.
+
+### Behoben
+- Bei typisierten lokalen API-Zeitstempeln werden Zeitzone und Sekundenbruchteile beim Abgleich mit dem Berichtszeitraum korrekt berücksichtigt.
+
 ## [0.7.4] - Build 20261201.2 - 2026-12-01
 
 ### Geändert

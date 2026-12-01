@@ -20,11 +20,11 @@ Remove-Item Function:\Write-Progress
 $fixturePath = Join-Path $env:TEMP ("nsp-progress-test-" + [guid]::NewGuid().ToString("N") + ".ps1")
 $fixture = @'
 function Get-NspODataReportData {
-    param($BaseUrl, $ApiKey, $Days, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)
+    param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)
     if ($ApiKey -eq "failure") { throw "fixture request failed" }
     Write-Progress -Activity "NoSpamProxy-Bericht" -Status "Aktueller Zeitraum: Sandbox-Analyse"
     Start-Sleep -Milliseconds 2300
-    return [pscustomobject]@{ Days = $Days; ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport; Nested = @{ Value = 42 } }
+    return [pscustomobject]@{ Days = $Days; Hours = $Hours; HasDays = $PSBoundParameters.ContainsKey("Days"); HasComparisonDays = $PSBoundParameters.ContainsKey("ComparisonDays"); ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport; Nested = @{ Value = 42 } }
 }
 '@
 
@@ -46,6 +46,9 @@ try {
     $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "fixture" `
         -Days 7 -NoComparison -ODataScriptPath $fixturePath -Stopwatch ([Diagnostics.Stopwatch]::StartNew())
     Assert-True ($report.NoComparison -and -not $report.TlsReport) "Worker must forward disabled comparison and omit TLS by default."
+    $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "fixture" `
+        -Hours 6 -TlsReport -ODataScriptPath $fixturePath -Stopwatch ([Diagnostics.Stopwatch]::StartNew())
+    Assert-True ($report.Hours -eq 6 -and -not $report.HasDays -and -not $report.HasComparisonDays -and $report.TlsReport) "Worker must forward hours without implicit day options."
 
     $failed = $false
     try {
@@ -59,8 +62,8 @@ try {
     Assert-True $failed "Worker failures must be surfaced to the caller."
 
     function Get-NspODataReportData {
-        param($BaseUrl, $ApiKey, $Days, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)
-        return [pscustomobject]@{ Days = $Days; ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport }
+        param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)
+        return [pscustomobject]@{ Days = $Days; Hours = $Hours; HasDays = $PSBoundParameters.ContainsKey("Days"); ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport }
     }
     $savedPreference = $ProgressPreference
     try {
@@ -72,6 +75,9 @@ try {
         $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "fixture" `
             -Days 3 -NoComparison -TlsReport -ODataScriptPath "not-used" -Stopwatch ([Diagnostics.Stopwatch]::StartNew())
         Assert-True ($report.NoComparison -and $report.TlsReport) "Suppressed progress must forward disabled comparison and enabled TLS."
+        $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "fixture" `
+            -Hours 6 -ComparisonDays 2 -ODataScriptPath "not-used" -Stopwatch ([Diagnostics.Stopwatch]::StartNew())
+        Assert-True ($report.Hours -eq 6 -and -not $report.HasDays -and $report.ComparisonDays -eq 2) "Suppressed progress must forward hourly periods and custom comparison days."
     }
     finally { $ProgressPreference = $savedPreference }
 }
