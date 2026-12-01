@@ -123,7 +123,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.7.3 (Build 20261201.1, 2026-12-01)"
+$reportVersion = "0.7.4 (Build 20261201.2, 2026-12-01)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -491,7 +491,9 @@ function New-NspTlsPanel {
 
     $html = [Text.StringBuilder]::new()
     [void]$html.AppendLine("<section class='panel' id='$(ConvertTo-NspHtml $Id)'><h2>$(ConvertTo-NspHtml $Title)</h2>")
-    $protocols = @(@($Current.Keys) + @($Previous.Keys) | Sort-Object -Unique)
+    $protocolOrder = @{ Tls13 = 0; Tls12 = 1; Tls11 = 2; Tls = 3; Ssl3 = 4; Ssl2 = 5; None = 6 }
+    $protocols = @(@($Current.Keys) + @($Previous.Keys) | Sort-Object -Unique |
+        Sort-Object -Property @{ Expression = { if ($protocolOrder.ContainsKey($_)) { $protocolOrder[$_] } else { 7 } } }, @{ Expression = { $_ } })
     if ($protocols.Count -eq 0) {
         $emptyText = if ($ShowComparison) { "Keine TLS-Daten in den ausgewählten Zeiträumen." } else { "Keine TLS-Daten im aktuellen Zeitraum." }
         [void]$html.AppendLine("<p>$emptyText</p>")

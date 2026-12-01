@@ -1,3 +1,8 @@
+## [0.7.4] - Build 20261201.2 - 2026-12-01
+
+### Geändert
+- TLS-Protokollgruppen werden in Empfang und Zustellung absteigend nach Version angezeigt; unbekannte Angaben bleiben sichtbar (#5).
+
 ## [0.7.3] - Build 20261201.1 - 2026-12-01
 
 ### Geändert

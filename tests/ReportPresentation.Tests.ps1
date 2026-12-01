@@ -370,6 +370,30 @@ Assert-True ($tls.Contains("<details class='tls-details'>") -and -not ($tls -mat
 $emptyTls = New-NspTlsPanel -Title "TLS" -Id "tls" -Current @{} -Previous @{} -ShowComparison $false -Footnote "Test"
 Assert-True ($emptyTls.Contains("Keine TLS-Daten im aktuellen Zeitraum.") -and -not $emptyTls.Contains("<details")) "Empty TLS data must be explained without comparison content."
 
+$protocolCurrent = @{
+    None = @{ Total = 1; Ciphers = @{ None = 1 } }
+    Tls12 = @{ Total = 2; Ciphers = @{ TLS_A = 2 } }
+    Tls = @{ Total = 3; Ciphers = @{ TLS_A = 3 } }
+    Ssl2 = @{ Total = 4; Ciphers = @{ TLS_A = 4 } }
+    "FutureProtocol" = @{ Total = 5; Ciphers = @{ TLS_A = 5 } }
+    "(nicht angegeben)" = @{ Total = 6; Ciphers = @{ TLS_A = 6 } }
+}
+$protocolPrevious = @{
+    Tls13 = @{ Total = 7; Ciphers = @{ TLS_A = 7 } }
+    Tls11 = @{ Total = 8; Ciphers = @{ TLS_A = 8 } }
+    Ssl3 = @{ Total = 9; Ciphers = @{ TLS_A = 9 } }
+}
+foreach ($panelId in @("tls-incoming", "tls-outgoing")) {
+    $panel = New-NspTlsPanel -Title "TLS" -Id $panelId -Current $protocolCurrent -Previous $protocolPrevious -ShowComparison $true -Footnote "Test"
+    $groups = @([regex]::Matches($panel, "<summary>([^<]+) <span class='tls-counts'>") | ForEach-Object { $_.Groups[1].Value })
+    Assert-True (($groups -join ',') -eq 'TLS 1.3,TLS 1.2,TLS 1.1,TLS 1.0,Ssl3,Ssl2,None,(nicht angegeben),FutureProtocol') "$panelId must order known protocols newest first and retain unknown values after None."
+    Assert-True ($panel -match 'TLS 1\.3 <span class=''tls-counts''>Aktuell: 0 · Vergleich: 7' -and
+        $panel -match 'TLS 1\.2 <span class=''tls-counts''>Aktuell: 2 · Vergleich: 0') "$panelId must retain counts for current-only and comparison-only protocols."
+    $panel = New-NspTlsPanel -Title "TLS" -Id $panelId -Current $protocolCurrent -Previous @{} -ShowComparison $false -Footnote "Test"
+    $groups = @([regex]::Matches($panel, "<summary>([^<]+) <span class='tls-counts'>") | ForEach-Object { $_.Groups[1].Value })
+    Assert-True (($groups -join ',') -eq 'TLS 1.2,TLS 1.0,Ssl2,None,(nicht angegeben),FutureProtocol') "$panelId must keep protocol ordering without comparison."
+}
+
 $sortCurrent = @{ Tls12 = @{ Total = 14; Ciphers = @{
     "TLS_RSA_WITH_AES_256_CBC_SHA" = 8
     "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384" = 3

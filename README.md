@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.4/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.3">Release 0.7.3</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.4">Release 0.7.4</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -139,6 +139,8 @@ Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und
 
 Die MIME-Typen und gegebenenfalls TLS-Protokollgruppen lassen sich im HTML-Bericht einzeln aufklappen und sind zunächst geschlossen. Im PDF sind ihre Details vollständig geöffnet; die Darstellung in E-Mail-Programmen hängt von deren Unterstützung für aufklappbare Bereiche ab.
 
+TLS-Protokollgruppen erscheinen absteigend von TLS 1.3 bis TLS 1.0, gefolgt von älteren SSL-Versionen und `None`. Unbekannte oder nicht angegebene Protokolle stehen danach; ihre Reihenfolge ist keine Sicherheitsbewertung.
+
 Die Cipher Suites werden innerhalb jeder TLS-Protokollgruppe standardmäßig grob nach Stärke absteigend sortiert. Im HTML lässt sich die Reihenfolge pro Gruppe nach Stärke oder Anzahl im aktuellen Zeitraum auf- und absteigend ändern (JavaScript erforderlich); PDF und HTML ohne JavaScript behalten die Standardsortierung. Die Einordnung bevorzugt authentifizierte AEAD-Suites mit ephemerem Schlüsselaustausch, danach andere AEAD-Suites, CBC und veraltete Verfahren; anonyme, Export- und Null-Suites folgen zuletzt. Innerhalb einer Gruppe werden 256-Bit-Suites vor 128-Bit-Suites eingeordnet, ansonsten alphabetisch. Nicht erkannte oder fehlende Angaben stehen bei der Stärkesortierung immer am Ende. Dies ist keine Sicherheitsbewertung: etwa Zertifikat, Schlüssellänge des Schlüsselaustauschs und Konfiguration sind nicht bekannt.
 
 Die Zeitfilter sind UTC. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen UTC-Tage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige UTC-Tag ist ausgeschlossen. Bei unterschiedlichen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
@@ -158,7 +160,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.7.3](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.3/NoSpamProxy-BlockReportNext-v0.7.3-build20261201.1.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.7.4](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.4/NoSpamProxy-BlockReportNext-v0.7.4-build20261201.2.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -373,4 +375,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.7.3, Build 20261201.1 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.3).
+Aktuelle Version: **0.7.4, Build 20261201.2 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.4).
