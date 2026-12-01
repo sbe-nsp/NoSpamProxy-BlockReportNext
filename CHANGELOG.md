@@ -1,3 +1,8 @@
+## [0.7.3] - Build 20261201.1 - 2026-12-01
+
+### Geändert
+- Die Überschrift lautet standardmäßig „NoSpamProxy Analyse“ und kann mit `-ReportName` für alle Vorlagen angepasst werden; der Browser-Titel übernimmt den Namen.
+
 ## [0.7.2] - Build 20261130.6 - 2026-11-30
 
 ### Geändert

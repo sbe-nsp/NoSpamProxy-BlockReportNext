@@ -20,6 +20,8 @@ Berichtsformat beim E-Mail-Versand: HTML, PDF oder Both (Standard). PDF benötig
 ohne Edge oder bei einem PDF-Fehler wird HTML als Fallback verwendet.
 .PARAMETER Template
 Gestaltung des Berichts: NSP-dark (Standard), NSP-light oder NSP-Classic.
+.PARAMETER ReportName
+Name in der Berichtsüberschrift und im Browser-Titel. Standard: NoSpamProxy Analyse.
 .PARAMETER SMTPHosts
 Ein oder mehrere SMTP-Relay-Hostnamen/IP-Adressen. Versand über TCP 25; die Beispielwerte ersetzen.
 .PARAMETER ReportSender
@@ -85,6 +87,8 @@ param(
     [string] $ReportType = "Both",
     [ValidateSet("NSP-dark", "NSP-light", "NSP-Classic")]
     [string] $Template = "NSP-dark",
+    [ValidateScript({ -not [string]::IsNullOrWhiteSpace($_) })]
+    [string] $ReportName = "NoSpamProxy Analyse",
     [string[]] $SMTPHosts = @("192.0.2.1", "192.0.2.2"),
     [string] $ReportSender = "admin@example.invalid",
     [string[]] $ReportRecipients = @("admin@example.invalid"),
@@ -119,7 +123,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.7.2 (Build 20261130.6, 2026-11-30)"
+$reportVersion = "0.7.3 (Build 20261201.1, 2026-12-01)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -960,6 +964,8 @@ try {
         $templateHtml = [regex]::Replace($templateHtml, '(?s)<!-- BEGIN_TLS_REPORT -->.*?<!-- END_TLS_REPORT -->', '')
     }
     $templateHtml = $templateHtml.Replace("{{CURRENT_RANGE}}", (ConvertTo-NspHtml $currentRange))
+    $safeReportName = (ConvertTo-NspHtml $ReportName).Replace("{", "&#123;").Replace("}", "&#125;")
+    $templateHtml = $templateHtml.Replace("{{REPORT_NAME}}", $safeReportName)
     $roundingNote = if ($null -ne $reportData.Comparison) { "Prozentwerte und Änderungen werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." } else { "Prozentwerte werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." }
     $templateHtml = $templateHtml.Replace("{{ROUNDING_NOTE}}", $roundingNote)
     $templateHtml = $templateHtml.Replace("{{GENERATED_AT}}", (ConvertTo-NspHtml $reportData.GeneratedAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", [Globalization.CultureInfo]::InvariantCulture)))

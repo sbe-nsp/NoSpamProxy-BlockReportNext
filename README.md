@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.2/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.7.3/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.2">Release 0.7.2</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.3">Release 0.7.3</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -129,6 +129,8 @@ Bei aktiviertem Vergleich zeigen die vier Kennzahlen im Berichtskopf neben dem V
 
 Für die Gestaltung stehen `NSP-dark` (Standard), `NSP-light` und `NSP-Classic` (die bisherige Vorlage) zur Wahl. Mit `-Template NSP-light` oder `-Template NSP-Classic` wird die jeweilige Vorlage für die HTML- und PDF-Berichte verwendet. Die E-Mail selbst enthält nur einen Klartext mit dem aktuellen Berichtszeitraum; die Berichte werden angehängt.
 
+Die Überschrift und der Browser-Titel lauten standardmäßig **NoSpamProxy Analyse**. Mit `-ReportName 'Monatsbericht'` lässt sich dieser Name für alle Vorlagen anpassen; Sonderzeichen werden für HTML sicher kodiert. Der Parameter ändert nicht den E-Mail-Betreff (`-ReportSubject`).
+
 Im HTML-Bericht bleibt die seitliche Navigation von `NSP-dark` beim Scrollen sichtbar. Bei geringer Fensterhöhe lässt sich die Navigation selbst scrollen; bei schmalen Fenstern und im PDF wird sie weiterhin ausgeblendet.
 
 Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und „Änderung“ die relative Veränderung in Prozent. In anderen Bereichen werden Differenzen zwischen Anteilen als Prozentpunkte (`PP`) ausgewiesen; „Änderung“ zeigt dort die relative Veränderung. Die Blockierungsgründe `LoopDetected` und `None` werden nicht als Zeilen angezeigt, zählen aber weiterhin zum Nenner der Anteile. Filtertreffer werden kompakt als Ereignisse mit positiver Bewertung gezeigt; sie belegen für sich keine ursächliche Blockierung.
@@ -156,7 +158,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.7.2](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.2/NoSpamProxy-BlockReportNext-v0.7.2-build20261130.6.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.7.3](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.7.3/NoSpamProxy-BlockReportNext-v0.7.3-build20261201.1.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -333,6 +335,7 @@ Wähle die Aufgabe in der Aufgabenplanungsbibliothek aus und klicke auf **Ausfü
 |---|---|---|
 | `-ReportType` | `Both` | `HTML`, `PDF` oder `Both`; steuert die E-Mail-Anhänge. |
 | `-Template` | `NSP-dark` | Berichtsgestaltung: `NSP-dark`, `NSP-light` oder `NSP-Classic`. |
+| `-ReportName` | `NoSpamProxy Analyse` | Name in der Überschrift und im Browser-Titel des Berichts; nicht mit `-ReportSubject` zu verwechseln. |
 | `-SMTPHosts` | Beispieladressen | SMTP-Relays, der Reihe nach versucht. |
 | `-ReportSender` | Beispieladresse | Absenderadresse. |
 | `-ReportRecipients` | Beispieladresse | BCC-Empfänger. |
@@ -370,4 +373,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.7.2, Build 20261130.6 vom 30.11.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.2).
+Aktuelle Version: **0.7.3, Build 20261201.1 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.7.3).
