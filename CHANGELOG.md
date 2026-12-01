@@ -1,3 +1,25 @@
+## [0.9.0] - Build 20261201.4 - 2026-12-01
+
+### Geändert: ausschließlich Inbound
+- Alle Berichtsauswertungen berücksichtigen nur Nachrichtentracks mit `WasReceivedFromRelayServer eq false`. Tracks mit `true` oder fehlendem Wert und nicht zuordenbare Datensätze sind ausgeschlossen.
+- Der Filter gilt auch für Vergleichszeiträume, Empfänger, Aktionen, Filter, Anhänge, Analysen, URL-Aufrufe und die optionale TLS-Auswertung. Die Einschränkung erfolgt bereits in den OData-Abfragen.
+- Die Standardüberschrift und der Browser-Titel lauten „NoSpamProxy Inbound Analyse“; `-ReportName` bleibt individuell einstellbar.
+
+### Geändert: Blockierungen und Anhänge
+- Dauerhaft und temporär blockierte Nachrichtentracks werden getrennt angezeigt. Die doppelte Kennzahlenbox „Blockierungen gesamt“ entfällt.
+- Blockierungsgründe, deren Anteile und die Empfängerrangliste beziehen sich ausschließlich auf dauerhaft blockierte Inbound-Nachrichten. Temporäre Blockierungen und zugehörige Aktionen bleiben separat sichtbar.
+- Statt der zehn werden bis zu 15 häufigste MIME-Typen angezeigt. Sortiert wird weiterhin nach dem aktuellen Zeitraum; wenn dieser keine Anhangsdaten enthält, nach dem Vergleichszeitraum.
+
+### Geändert: deutsche Ortszeit
+- Berichtszeiten werden in deutscher Ortszeit mit automatischer Umstellung zwischen MEZ und MESZ angezeigt.
+- `-Days` verwendet vollständige deutsche Kalendertage ohne den laufenden Tag. `-Hours` umfasst weiterhin die angegebenen vergangenen Stunden bis zum aktuellen Zeitpunkt.
+- OData-Zeitfenster werden weiterhin in UTC abgefragt; Startgrenzen sind inklusiv, Endgrenzen exklusiv. Der Vergleich schließt unmittelbar an den aktuellen Zeitraum an.
+- Im hellen Design können längere Zeitraumangaben umbrechen, statt abgeschnitten zu werden.
+
+### Hinweise zum Update
+- Zahlen und Tagesgrenzen können sich gegenüber älteren Releases ändern, weil ausgehende bzw. nicht eindeutig zuordenbare Tracks entfallen und Kalendertage nun anhand der deutschen Ortszeit bestimmt werden.
+- Beide PowerShell-Dateien und alle drei Vorlagen gemeinsam aus dem neuen Anwenderpaket aktualisieren.
+
 ## [0.8.0] - Build 20261201.3 - 2026-12-01
 
 ### Neu

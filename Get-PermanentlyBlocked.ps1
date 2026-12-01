@@ -6,8 +6,9 @@ Erstellt einen OData-basierten NoSpamProxy-Bericht mit optionalem Zeitraumvergle
 .DESCRIPTION
 Ruft alle Berichtsdaten ausschließlich lesend über die NoSpamProxy-OData-API ab. Mit -NoSend wird
 der HTML-Bericht lokal gespeichert, ohne eine E-Mail zu versenden. Der PAT muss in NSP_API_KEY stehen.
-Standardmäßig vergleicht der Bericht zwei gleich lange, vollständige UTC-Zeiträume.
-Der aktuelle UTC-Tag ist nicht enthalten.
+Der Bericht berücksichtigt nur Nachrichtentracks mit WasReceivedFromRelayServer = false (Inbound).
+Standardmäßig vergleicht der Bericht zwei gleich lange Zeiträume vollständiger deutscher Kalendertage.
+Der aktuelle Kalendertag in Deutschland ist nicht enthalten.
 Nicht belegbare Kennzahlen werden als - angezeigt. MIME-Details sind im HTML aufklappbar und im PDF geöffnet.
 Optional weist -tlsReport TLS-Versionen und Cipher Suites für Nachrichtentracks beim Empfang und erfolgreiche Zustellversuche aus.
 Diese Datensätze sind keine eindeutig gezählten SMTP-Verbindungen.
@@ -21,7 +22,7 @@ ohne Edge oder bei einem PDF-Fehler wird HTML als Fallback verwendet.
 .PARAMETER Template
 Gestaltung des Berichts: NSP-dark (Standard), NSP-light oder NSP-Classic.
 .PARAMETER ReportName
-Name in der Berichtsüberschrift und im Browser-Titel. Standard: NoSpamProxy Analyse.
+Name in der Berichtsüberschrift und im Browser-Titel. Standard: NoSpamProxy Inbound Analyse.
 .PARAMETER SMTPHosts
 Ein oder mehrere SMTP-Relay-Hostnamen/IP-Adressen. Versand über TCP 25; die Beispielwerte ersetzen.
 .PARAMETER ReportSender
@@ -38,9 +39,9 @@ ReportRecipients oder ReportSubject kombinierbar.
 .PARAMETER OutputPath
 Zieldateipfad für den HTML-Bericht; bei -NoSend erforderlich und sonst nicht zulässig.
 .PARAMETER Days
-Anzahl vollständiger UTC-Tage im aktuellen Zeitraum. Standard: 14. Nicht mit -Hours kombinierbar.
+Anzahl vollständiger deutscher Kalendertage im aktuellen Zeitraum. Standard: 14. Nicht mit -Hours kombinierbar.
 .PARAMETER Hours
-Anzahl Stunden rückwärts ab dem aktuellen UTC-Zeitpunkt. Der Vergleich umfasst standardmäßig dieselbe Stundenanzahl.
+Anzahl vergangener Stunden bis zum aktuellen Zeitpunkt. Der Vergleich umfasst standardmäßig dieselbe Stundenanzahl.
 .PARAMETER ComparisonDays
 Anzahl Tage im unmittelbar vorhergehenden Vergleichszeitraum. Standard: gleiche Länge wie der aktuelle Zeitraum.
 .PARAMETER NoComparison
@@ -64,7 +65,7 @@ Erstellt einen HTML-Bericht ohne E-Mail-Versand; die PAT-Eingabe erfolgt verdeck
 muss durch die eigene Service-API-Basis-URL ersetzt werden.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Days 7 -NoSend -OutputPath "$env:TEMP\report.html"
-Vergleicht die letzten sieben vollständigen UTC-Tage mit den sieben Tagen davor.
+Vergleicht die letzten sieben vollständigen deutschen Kalendertage mit den sieben Tagen davor.
 .EXAMPLE
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -Hours 6 -NoSend -OutputPath "$env:TEMP\report.html"
 Vergleicht die letzten sechs Stunden bis jetzt mit den sechs Stunden davor.
@@ -84,7 +85,8 @@ Erstellt den Bericht mit der hellen Vorlage.
 .\Get-PermanentlyBlocked.ps1 -ODataBaseUrl 'https://nospamproxy.example.com' -SMTPHosts 'smtp-relay.example.local' -ReportSender 'nsp-report@example.local' -ReportRecipients 'admin@example.local'
 Versendet den Bericht über einen konfigurierten SMTP-Relay. Der PAT muss bereits in NSP_API_KEY stehen.
 .NOTES
-Die Zeitfenster sind UTC, jeweils Start inklusiv und Ende exklusiv. SQL wird nicht verwendet.
+Berichtszeiten gelten für Deutschland mit automatischer Sommer-/Winterzeit. OData-Zeitfenster werden
+in UTC abgefragt, jeweils Start inklusiv und Ende exklusiv. SQL wird nicht verwendet.
 #>
 [CmdletBinding()]
 param(
@@ -93,7 +95,7 @@ param(
     [ValidateSet("NSP-dark", "NSP-light", "NSP-Classic")]
     [string] $Template = "NSP-dark",
     [ValidateScript({ -not [string]::IsNullOrWhiteSpace($_) })]
-    [string] $ReportName = "NoSpamProxy Analyse",
+    [string] $ReportName = "NoSpamProxy Inbound Analyse",
     [string[]] $SMTPHosts = @("192.0.2.1", "192.0.2.2"),
     [string] $ReportSender = "admin@example.invalid",
     [string[]] $ReportRecipients = @("admin@example.invalid"),
@@ -133,7 +135,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.8.0 (Build 20261201.3, 2026-12-01)"
+$reportVersion = "0.9.0 (Build 20261201.4, 2026-12-01)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -142,6 +144,24 @@ function ConvertTo-NspHtml {
     param([AllowNull()] $Value)
     if ($null -eq $Value) { return "" }
     return [System.Web.HttpUtility]::HtmlEncode([string]$Value)
+}
+
+function Format-NspReportTime {
+    param([Parameter(Mandatory = $true)][DateTime] $Utc)
+    $local = ConvertTo-NspReportTime $Utc
+    $zone = Get-NspReportTimeZone
+    $label = if ($zone.IsDaylightSavingTime($local)) { "MESZ" } else { "MEZ" }
+    return $local.ToString("yyyy-MM-dd HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture) + " $label"
+}
+
+function Format-NspReportRange {
+    param([Parameter(Mandatory = $true)] $Period, [switch] $Hourly)
+    if ($Hourly) {
+        return "$(Format-NspReportTime $Period.StartUtc) bis vor $(Format-NspReportTime $Period.EndUtc)"
+    }
+    $start = (ConvertTo-NspReportTime $Period.StartUtc).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+    $end = (ConvertTo-NspReportTime $Period.EndUtc).Date.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+    return "$start bis einschließlich $end (deutsche Ortszeit)"
 }
 
 function Get-NspEmbeddedLogo {
@@ -328,8 +348,7 @@ function Get-NspActionUniqueMessageCount {
 
 function Get-NspPeriodBlockTotal {
     param([Parameter(Mandatory = $true)] $Period)
-    return (Get-NspDictionaryCount $Period.StatusCounts "PermanentlyBlocked") +
-        (Get-NspDictionaryCount $Period.StatusCounts "TemporarilyBlocked")
+    return Get-NspDictionaryCount $Period.StatusCounts "PermanentlyBlocked"
 }
 
 function Get-NspPeriodRejectReasonShare {
@@ -368,8 +387,6 @@ function New-NspKpiCards {
     $current = $ReportData.Current
     $showComparison = $null -ne $ReportData.Comparison
     $previous = if ($showComparison) { $ReportData.Comparison } else { $current }
-    $currentBlocked = Get-NspPeriodBlockTotal $current
-    $previousBlocked = Get-NspPeriodBlockTotal $previous
     $currentPermanent = Get-NspDictionaryCount $current.StatusCounts "PermanentlyBlocked"
     $previousPermanent = Get-NspDictionaryCount $previous.StatusCounts "PermanentlyBlocked"
     $currentTemporary = Get-NspDictionaryCount $current.StatusCounts "TemporarilyBlocked"
@@ -378,8 +395,7 @@ function New-NspKpiCards {
     $metrics = @(
         @{ Label = "Nachrichtentracks"; Mark = "▤"; Current = $current.MessageTotal; Previous = $previous.MessageTotal },
         @{ Label = "Dauerhaft blockiert"; Mark = "◇"; Current = $currentPermanent; Previous = $previousPermanent },
-        @{ Label = "Temporär blockiert"; Mark = "◷"; Current = $currentTemporary; Previous = $previousTemporary },
-        @{ Label = "Blockierungen gesamt"; Mark = "◈"; Current = $currentBlocked; Previous = $previousBlocked }
+        @{ Label = "Temporär blockiert"; Mark = "◷"; Current = $currentTemporary; Previous = $previousTemporary }
     )
     $cards = [Text.StringBuilder]::new()
     if ($Design -eq "NSP-Classic") {
@@ -449,7 +465,7 @@ function New-NspOverview {
         }
     }
     $blockedText = Format-NspCount $blocked
-    $note = "Die Anteile beziehen sich auf alle dauerhaft und temporär blockierten Nachrichtentracks, einschließlich ausgeblendeter Gründe. Policy ist ein API-Ablehnungsgrund; SpamOrVirus allein bestätigt keinen Malware-Fund."
+    $note = "Die Anteile beziehen sich auf dauerhaft blockierte Nachrichtentracks, einschließlich ausgeblendeter Gründe. Temporär blockierte Nachrichtentracks sind nicht enthalten. Policy ist ein API-Ablehnungsgrund; SpamOrVirus allein bestätigt keinen Malware-Fund."
     if ($Design -eq "NSP-light") {
         return "<section class='card'><div class='card-head'><div><h3>Blockierungsgründe</h3><p class='desc'>Anteil an $blockedText blockierten Nachrichtentracks</p></div><span class='pill'>Verteilung</span></div>$reasonHtml<div class='insight'>$note</div></section>"
     }
@@ -460,10 +476,10 @@ function New-NspOverview {
     $total = Format-NspCount $current.MessageTotal
     return @"
 <div class="grid">
-  <section class="panel"><div class="panel-head"><div><h3>Verteilung der Nachrichtentracks</h3><p class="desc">Blockierungen im Verhältnis zur Gesamtzahl</p></div></div>
-    <div class="distribution"><div class="ring" style="background:conic-gradient(var(--amber) 0 $width%,#31515a $width% 100%)" aria-label="$shareText der Nachrichtentracks sind blockiert"><div><strong>$shareText</strong><small>BLOCKIERT</small></div></div>
-      <div class="legend"><div class="legend-row"><span class="legend-label"><i class="dot"></i>Blockierungen gesamt</span><strong>$blockedText</strong></div><div class="legend-row"><span class="legend-label"><i class="dot blue"></i>Übrige Nachrichtentracks</span><strong>$remaining</strong></div><div class="legend-row"><span class="legend-label">Nachrichtentracks gesamt</span><strong>$total</strong></div></div>
-    </div><p class="notice">Die übrigen Nachrichtentracks umfassen mehrere Status und sind nicht gleichbedeutend mit erfolgreich zugestellten Nachrichten.</p></section>
+  <section class="panel"><div class="panel-head"><div><h3>Verteilung der Nachrichtentracks</h3><p class="desc">Dauerhafte Blockierungen im Verhältnis zur Gesamtzahl</p></div></div>
+    <div class="distribution"><div class="ring" style="background:conic-gradient(var(--amber) 0 $width%,#31515a $width% 100%)" aria-label="$shareText der Nachrichtentracks sind dauerhaft blockiert"><div><strong>$shareText</strong><small>DAUERHAFT BLOCKIERT</small></div></div>
+      <div class="legend"><div class="legend-row"><span class="legend-label"><i class="dot"></i>Dauerhaft blockiert</span><strong>$blockedText</strong></div><div class="legend-row"><span class="legend-label"><i class="dot blue"></i>Übrige Nachrichtentracks</span><strong>$remaining</strong></div><div class="legend-row"><span class="legend-label">Nachrichtentracks gesamt</span><strong>$total</strong></div></div>
+    </div><p class="notice">Die übrigen Nachrichtentracks umfassen auch temporäre Blockierungen und weitere Status; sie sind nicht gleichbedeutend mit erfolgreich zugestellten Nachrichten.</p></section>
   <section class="panel"><div class="panel-head"><div><h3>Blockierungsgründe</h3><p class="desc">Anteil an $blockedText blockierten Nachrichtentracks</p></div></div>$reasonHtml<p class="rule-note">$note</p></section>
 </div>
 "@
@@ -587,7 +603,7 @@ function New-NspReportContent {
             (Get-NspPeriodRejectReasonShare $current $reason) `
             (Get-NspPeriodRejectReasonShare $previous $reason) -RelativeDifference
     }
-    $reasonNote = "Policy ist ein von der API gemeldeter Ablehnungsgrund (Richtlinie / Vorgabe). Welche Regel oder Aktion die Ablehnung ausgelöst hat, muss im Nachrichtentracking geprüft werden. SpamOrVirus bezeichnet die API-Kategorie für Spam oder Malware und belegt allein keinen bestätigten Malware-Fund. Die Anteile beziehen sich auf alle dauerhaft und temporär blockierten Nachrichtentracks, einschließlich ausgeblendeter Gründe."
+    $reasonNote = "Policy ist ein von der API gemeldeter Ablehnungsgrund (Richtlinie / Vorgabe). Welche Regel oder Aktion die Ablehnung ausgelöst hat, muss im Nachrichtentracking geprüft werden. SpamOrVirus bezeichnet die API-Kategorie für Spam oder Malware und belegt allein keinen bestätigten Malware-Fund. Die Werte und Anteile beziehen sich auf dauerhaft blockierte Nachrichtentracks, einschließlich ausgeblendeter Gründe; temporäre Blockierungen sind nicht enthalten."
     if ($showComparison) { $reasonNote += " Bei Anteilen zeigen Differenz und Änderung die relative Veränderung in Prozent." }
     Add-NspPanel -ShowComparison:$showComparison -Id "reasons" $content "Blockierungsgründe" $reasonRows.ToString() $reasonNote
 
@@ -746,7 +762,7 @@ function New-NspReportContent {
     Add-NspCountTableRow -ShowComparison:$showComparison $urlRows "Unterschiedliche als bösartig markierte URLs" $current.ObservedUrls.Malicious $previous.ObservedUrls.Malicious
     Add-NspCountTableRow -ShowComparison:$showComparison $urlRows "Klicks mit bösartiger Bewertung" $current.UrlVisitCounts.True $previous.UrlVisitCounts.True
     Add-NspPanel -ShowComparison:$showComparison -Id "urls" $content "URL Safeguard" $urlRows.ToString() `
-        "URLs werden anhand ihres Hashes einmal pro Zeitraum gezählt; die Zuordnung zum Zeitraum erfolgt über das Sendedatum der Nachricht. Bösartige URLs basieren auf der aktuellen API-Bewertung. Klicks zählen Besuchsereignisse mit bösartiger Bewertung anhand des Besuchszeitpunkts und müssen nicht zu den im selben Zeitraum gesehenen URLs gehören. Fehlende URL-Hashes ergeben -."
+        "URLs werden anhand ihres Hashes einmal pro Zeitraum gezählt; die Zuordnung zum Zeitraum erfolgt über das Sendedatum der Nachricht. Bösartige URLs basieren auf der aktuellen API-Bewertung. Klicks zählen Besuchsereignisse mit bösartiger Bewertung anhand des Besuchszeitpunkts und müssen einem Inbound-Track zugeordnet sein, aber nicht zu den im selben Zeitraum gesehenen URLs gehören. Fehlende URL-Hashes ergeben -."
 
     $recallRows = [System.Text.StringBuilder]::new()
     Add-NspCountTableRow -ShowComparison:$showComparison $recallRows "Zurückgerufene Nachrichten durch 32Guards Recall" $current.RecalledMessages $previous.RecalledMessages
@@ -821,7 +837,7 @@ document.querySelectorAll('.tls-details').forEach(function (details) {
     $mimeRankingSource = if ($current.AttachmentCounts.Count -gt 0) { $current.AttachmentCounts } else { $previous.AttachmentCounts }
     $topMimeTypes = @($mimeRankingSource.GetEnumerator() |
         Sort-Object -Property @{ Expression = { [long]$_.Value.Total }; Descending = $true }, @{ Expression = { [string]$_.Key }; Ascending = $true } |
-        Select-Object -First 10)
+        Select-Object -First 15)
     if ($topMimeTypes.Count -eq 0) {
         [void]$mimeRows.AppendLine("<tr><td colspan='$columnCount'>Keine Anhangsdaten in diesem Zeitraum.</td></tr>")
     }
@@ -852,7 +868,7 @@ document.querySelectorAll('.tls-details').forEach(function (details) {
             [void]$mimeDetails.AppendLine("<details class='mime-details'><summary>$safeMime <span class='mime-counts'>Aktuell: $(Format-NspCount $currentCount)$comparisonCount</span></summary><div class='table-wrap'><table><thead><tr><th>Detail</th><th class='num'>Aktuell</th>$comparisonHeaders</tr></thead><tbody>$($detailRows.ToString())</tbody></table></div></details>")
         }
     }
-    $mimeNote = if ($showComparison) { "Die zehn häufigsten MIME-Typen werden nach aktuellem Zeitraum sortiert; bei leerem aktuellem Zeitraum nach dem Vergleichszeitraum." } else { "Die zehn häufigsten MIME-Typen werden nach aktuellem Zeitraum sortiert." }
+    $mimeNote = if ($showComparison) { "Die 15 häufigsten MIME-Typen werden nach aktuellem Zeitraum sortiert; bei leerem aktuellem Zeitraum nach dem Vergleichszeitraum." } else { "Die 15 häufigsten MIME-Typen werden nach aktuellem Zeitraum sortiert." }
     $mimeNote += " Statuswerte beziehen sich auf die verknüpfte Nachricht, nicht auf eine anhangspezifische ContentFiltering-Entscheidung."
     if ($showComparison) { $mimeNote += " Differenzen von Anteilen sind in Prozentpunkten (PP) angegeben." }
     $mimeHtml = "<section class='panel' id='mime'><h2>Häufigste MIME-Typen der Anhänge</h2><div class='table-wrap'><table><thead><tr><th>Messwert</th><th class='num'>Aktuell</th>$comparisonHeaders</tr></thead><tbody>$($mimeRows.ToString())</tbody></table></div>$($mimeDetails.ToString())<p class='footnote'>$mimeNote</p></section>"
@@ -867,7 +883,7 @@ document.querySelectorAll('.tls-details').forEach(function (details) {
             [void]$recipientRows.AppendLine("<tr><td>$(ConvertTo-NspHtml $recipient.Address)</td><td class='num'>$(Format-NspCount $recipient.Count)</td></tr>")
         }
     }
-    [void]$content.AppendLine("<section class='panel'><h2>Häufigste Empfänger blockierter Nachrichten</h2><div class='table-wrap'><table><thead><tr><th>Empfängeradresse (Owned Domain)</th><th class='num'>Adresseinträge</th></tr></thead><tbody>$($recipientRows.ToString())</tbody></table></div><p class='footnote'>Aktueller Zeitraum; Empfängeradresseinträge dauerhaft oder temporär blockierter Nachrichten unter den konfigurierten Owned Domains.</p></section>")
+    [void]$content.AppendLine("<section class='panel'><h2>Häufigste Empfänger dauerhaft blockierter Nachrichten</h2><div class='table-wrap'><table><thead><tr><th>Empfängeradresse (Owned Domain)</th><th class='num'>Adresseinträge</th></tr></thead><tbody>$($recipientRows.ToString())</tbody></table></div><p class='footnote'>Aktueller Zeitraum; Empfängeradresseinträge dauerhaft blockierter Nachrichten unter den konfigurierten Owned Domains.</p></section>")
 
     return $content.ToString()
 }
@@ -958,28 +974,9 @@ try {
     $templateHtml = [IO.File]::ReadAllText($templatePath, [Text.Encoding]::UTF8)
     [void](Get-NspEmbeddedLogo $templateHtml)
 
-    if ($PSBoundParameters.ContainsKey("Hours")) {
-        $format = "yyyy-MM-dd HH:mm:ss"
-        $currentStart = $reportData.Current.StartUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
-        $currentEnd = $reportData.Current.EndUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
-        $currentRange = "$currentStart bis vor $currentEnd (UTC)"
-    }
-    else {
-        $currentStart = $reportData.Current.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-        $currentEnd = $reportData.Current.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-        $currentRange = "$currentStart bis einschließlich $currentEnd (UTC)"
-    }
+    $currentRange = Format-NspReportRange $reportData.Current -Hourly:$PSBoundParameters.ContainsKey("Hours")
     if ($null -ne $reportData.Comparison) {
-        if ($PSBoundParameters.ContainsKey("Hours")) {
-            $previousStart = $reportData.Comparison.StartUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
-            $previousEnd = $reportData.Comparison.EndUtc.ToString($format, [Globalization.CultureInfo]::InvariantCulture)
-            $previousRange = "$previousStart bis vor $previousEnd (UTC)"
-        }
-        else {
-            $previousStart = $reportData.Comparison.StartUtc.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-            $previousEnd = $reportData.Comparison.EndUtc.AddDays(-1).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-            $previousRange = "$previousStart bis einschließlich $previousEnd (UTC)"
-        }
+        $previousRange = Format-NspReportRange $reportData.Comparison -Hourly:$PSBoundParameters.ContainsKey("Hours")
         $templateHtml = $templateHtml.Replace("<!-- BEGIN_COMPARISON -->", "").Replace("<!-- END_COMPARISON -->", "")
         $templateHtml = $templateHtml.Replace("{{PREVIOUS_RANGE}}", (ConvertTo-NspHtml $previousRange))
     }
@@ -997,7 +994,7 @@ try {
     $templateHtml = $templateHtml.Replace("{{REPORT_NAME}}", $safeReportName)
     $roundingNote = if ($null -ne $reportData.Comparison) { "Prozentwerte und Änderungen werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." } else { "Prozentwerte werden vor der Anzeige gerundet; Berechnungen verwenden ungerundete Werte." }
     $templateHtml = $templateHtml.Replace("{{ROUNDING_NOTE}}", $roundingNote)
-    $templateHtml = $templateHtml.Replace("{{GENERATED_AT}}", (ConvertTo-NspHtml $reportData.GeneratedAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", [Globalization.CultureInfo]::InvariantCulture)))
+    $templateHtml = $templateHtml.Replace("{{GENERATED_AT}}", (ConvertTo-NspHtml (Format-NspReportTime $reportData.GeneratedAtUtc)))
     $templateHtml = $templateHtml.Replace("{{KPI_CARDS}}", $kpis)
     $templateHtml = $templateHtml.Replace("{{OVERVIEW}}", $overview)
     $templateHtml = $templateHtml.Replace("{{REPORT_VERSION}}", (ConvertTo-NspHtml $reportVersion))

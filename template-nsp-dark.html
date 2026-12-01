@@ -31,7 +31,7 @@
     .period small{display:block;font-size:11px;color:#adc5c5}.period strong{display:block;margin-top:4px;font-size:12px;white-space:nowrap}
     .section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:29px 0 13px}
     h2{margin:0;font-size:18px;letter-spacing:-.02em}.section-heading span{font-size:11px;color:var(--muted)}
-    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+    .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
     .metric{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:18px;min-width:0}
     .metric-label{color:#b8cbcb;font-size:12px;font-weight:600;min-height:21px}
     .metric-value{font-size:31px;font-weight:750;line-height:1.1;letter-spacing:-.045em;margin:14px 0 17px;font-variant-numeric:tabular-nums}
@@ -99,8 +99,8 @@
   <main>
     <div class="top"><div class="breadcrumbs">BLOCKREPORT / <strong>Übersicht</strong></div><span class="badge">NSP-dark</span></div>
     <header class="hero" id="overview">
-      <div><div class="eyebrow">Analysebericht</div><h1>{{REPORT_NAME}}</h1><p>Nachrichtentracks und Analyseergebnisse für den ausgewählten Zeitraum.</p></div>
-      <div class="period"><div><small>Aktuell · UTC</small><strong>{{CURRENT_RANGE}}</strong></div><!-- BEGIN_COMPARISON --><div><small>Vergleichszeitraum · UTC</small><strong>{{PREVIOUS_RANGE}}</strong></div><!-- END_COMPARISON --></div>
+      <div><div class="eyebrow">Analysebericht</div><h1>{{REPORT_NAME}}</h1><p>Nur Inbound-Nachrichtentracks (WasReceivedFromRelayServer = false).</p></div>
+      <div class="period"><div><small>Aktuell · deutsche Ortszeit</small><strong>{{CURRENT_RANGE}}</strong></div><!-- BEGIN_COMPARISON --><div><small>Vergleichszeitraum · deutsche Ortszeit</small><strong>{{PREVIOUS_RANGE}}</strong></div><!-- END_COMPARISON --></div>
     </header>
     <div class="section-heading"><h2>Im Überblick</h2><!-- BEGIN_COMPARISON --><span>Vergleich mit dem vorherigen Zeitraum</span><!-- END_COMPARISON --></div>
     {{KPI_CARDS}}

@@ -49,11 +49,13 @@ function Get-NspODataItems {
         $expectedPath = if ($incoming) { "/api/message-tracking/MessageTrackSummaries" } else { "/api/message-tracking/MessageDeliveryAttempts" }
         $dateField = if ($incoming) { "Sent" } else { "DeliveryDate" }
         $ipField = if ($incoming) { "ClientIPAddress" } else { "MessageTrackSummary/ClientIPAddress" }
+        $inboundField = if ($incoming) { "WasReceivedFromRelayServer" } else { "MessageTrackSummary/WasReceivedFromRelayServer" }
         $ipFilter = "($ipField eq null or $ipField ne '127.0.0.1')"
         if ($Path -ne $expectedPath -or $PageSize -ne 500 -or -not $PageHandler -or
             $Query['$orderby'] -ne "TlsProtocol,CipherCode" -or
             $Query['$apply'] -notmatch "^filter\($dateField ge .* and $dateField lt .*" -or
             -not $Query['$apply'].Contains($ipFilter) -or
+            -not $Query['$apply'].Contains(" and $inboundField eq false") -or
             $Query['$apply'] -notmatch 'compute\(cast\(TlsCipherSuite,Edm\.String\) as CipherCode\)/groupby\(\(TlsProtocol,CipherCode\),aggregate\(\$count as n\)\)$' -or
             (($Query['$apply'] -match "Status eq 'Success'") -eq $incoming)) {
             throw "TLS request must group the correct entity, period and status on the server."
@@ -93,6 +95,9 @@ function Get-NspODataItems {
     }
     if ($Path -ne "/api/message-tracking/MessageOperations" -or $PageSize -ne 500) {
         throw "Operation records must use 500-row pages."
+    }
+    if (-not $Query['$filter'].Contains(" and MessageTrackSummary/WasReceivedFromRelayServer eq false")) {
+        throw "Operation records must be filtered to inbound tracks."
     }
     if ($script:mode -eq "invalid-time") {
         New-OperationRow "one" "SandboxAnalysis" '{}' $script:end
@@ -146,6 +151,10 @@ function Get-NspODataItems {
 
 function Get-NspODataApplyRows {
     param($Path, $Apply, $OrderBy)
+    if ($Path -ne "/api/message-tracking/Actions" -or
+        -not $Apply.Contains(" and MessageTrackSummary/WasReceivedFromRelayServer eq false")) {
+        throw "Malware action evidence must be filtered to inbound tracks."
+    }
     if ($script:mode -eq "many-malware") {
         foreach ($id in 1..201) {
             [pscustomobject]@{ MessageTrackId = [string]$id; MessageTrackSummary = @{ MailId = "mail-$id" }; n = 1 }
@@ -254,6 +263,21 @@ catch {
     else { throw }
 }
 Assert-True $failed "Malware operations outside the requested ID batch must still fail explicitly."
+
+function Get-NspSingleAggregateCount {
+    param($Path, $Apply)
+    if ($Path -ne "/api/message-tracking/MessageUrlSummaries" -or
+        -not $Apply.Contains(" and MessageTrackSummary/WasReceivedFromRelayServer eq false")) {
+        throw "Observed URL counts must be filtered to inbound tracks."
+    }
+    $script:observedUrlQueries++
+    if ($Apply -match "Sha256Hash eq null") { return [long]0 }
+    if ($Apply -match "IsMalicious eq true") { return [long]2 }
+    return [long]5
+}
+$script:observedUrlQueries = 0
+$urls = Get-NspObservedUrlCounts -StartUtc $script:start -EndUtc $script:end
+Assert-True ($script:observedUrlQueries -eq 3 -and $urls.Total -eq 5 -and $urls.Malicious -eq 2) "All observed URL aggregates must use inbound tracks."
 
 foreach ($test in @(
         @{ Mode = "invalid-time"; Error = "*out-of-period Created timestamp*" },

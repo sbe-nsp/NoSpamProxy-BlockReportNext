@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.9.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.9.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.8.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.9.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.8.0">Release 0.8.0</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.9.0">Release 0.9.0</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -110,7 +110,9 @@ Start-Process $outputPath
 
 ## Berichtsumfang
 
-Der Bericht umfasst zehn Bereiche. Standardmäßig vergleicht er zwei vollständige, nicht überlappende und gleich lange Zeiträume von je 14 Tagen. Der Vergleich lässt sich deaktivieren oder unabhängig einstellen:
+Der Bericht umfasst zehn Bereiche. Standardmäßig vergleicht er zwei vollständige, nicht überlappende Zeiträume von je 14 deutschen Kalendertagen. Der Vergleich lässt sich deaktivieren oder unabhängig einstellen:
+
+Alle Auswertungen berücksichtigen ausschließlich Inbound-Nachrichtentracks mit `WasReceivedFromRelayServer eq false`. Tracks mit `true` oder fehlendem Wert sowie Datensätze ohne zuordenbaren Track werden ausgeschlossen. Dies gilt auch für Vergleichszeitraum, TLS, Empfänger, Analysen und URL-Klicks; die Einstufung beruht ausschließlich auf diesem API-Feld.
 
 1. Verarbeitete Nachrichtentracks und Zustellstatus
 2. Blockierungsgründe, Filterereignisse und Engine-Aktionen
@@ -120,20 +122,20 @@ Der Bericht umfasst zehn Bereiche. Standardmäßig vergleicht er zwei vollständ
 6. URL Safeguard
 7. 32GUARDS Recall
 8. 32Guards DeepFile Analyzer
-9. Häufigste MIME-Typen und Status der zugehörigen Nachricht
+9. Die 15 häufigsten MIME-Typen und Status der zugehörigen Nachricht
 10. Optional mit `-tlsReport`: TLS-Versionen und Cipher Suites für Empfang und erfolgreiche Zustellung
 
-Zusätzlich enthält der Bericht weiterhin eine Top-10-Liste interner Empfänger dauerhaft oder temporär blockierter Nachrichten. Wo die API eine periodische Kennzahl nicht belegt, zeigt der Report `-` und erklärt die Einschränkung. Erfolgreich abgefragte Nullwerte werden als `0` dargestellt. Prozentänderungen bei einem Vergleichswert von null sind nicht berechenbar und erscheinen als `-`.
+Zusätzlich enthält der Bericht eine Top-10-Liste interner Empfänger dauerhaft blockierter Nachrichten. Wo die API eine periodische Kennzahl nicht belegt, zeigt der Report `-` und erklärt die Einschränkung. Erfolgreich abgefragte Nullwerte werden als `0` dargestellt. Prozentänderungen bei einem Vergleichswert von null sind nicht berechenbar und erscheinen als `-`.
 
-Bei aktiviertem Vergleich zeigen die vier Kennzahlen im Berichtskopf neben dem Vergleichswert die absolute und prozentuale Veränderung des aktuellen Zeitraums gegenüber dem Vergleichszeitraum. Ein Plus bedeutet einen Anstieg, ein Minus einen Rückgang.
+Bei aktiviertem Vergleich zeigen die drei Kennzahlen im Berichtskopf neben dem Vergleichswert die absolute und prozentuale Veränderung des aktuellen Zeitraums gegenüber dem Vergleichszeitraum. Ein Plus bedeutet einen Anstieg, ein Minus einen Rückgang.
 
 Für die Gestaltung stehen `NSP-dark` (Standard), `NSP-light` und `NSP-Classic` (die bisherige Vorlage) zur Wahl. Mit `-Template NSP-light` oder `-Template NSP-Classic` wird die jeweilige Vorlage für die HTML- und PDF-Berichte verwendet. Die E-Mail selbst enthält nur einen Klartext mit dem aktuellen Berichtszeitraum; die Berichte werden angehängt.
 
-Die Überschrift und der Browser-Titel lauten standardmäßig **NoSpamProxy Analyse**. Mit `-ReportName 'Monatsbericht'` lässt sich dieser Name für alle Vorlagen anpassen; Sonderzeichen werden für HTML sicher kodiert. Der Parameter ändert nicht den E-Mail-Betreff (`-ReportSubject`).
+Die Überschrift und der Browser-Titel lauten standardmäßig **NoSpamProxy Inbound Analyse**. Mit `-ReportName 'Monatsbericht'` lässt sich dieser Name für alle Vorlagen anpassen; Sonderzeichen werden für HTML sicher kodiert. Der Parameter ändert nicht den E-Mail-Betreff (`-ReportSubject`).
 
 Im HTML-Bericht bleibt die seitliche Navigation von `NSP-dark` beim Scrollen sichtbar. Bei geringer Fensterhöhe lässt sich die Navigation selbst scrollen; bei schmalen Fenstern und im PDF wird sie weiterhin ausgeblendet.
 
-Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und „Änderung“ die relative Veränderung in Prozent. In anderen Bereichen werden Differenzen zwischen Anteilen als Prozentpunkte (`PP`) ausgewiesen; „Änderung“ zeigt dort die relative Veränderung. Die Blockierungsgründe `LoopDetected` und `None` werden nicht als Zeilen angezeigt, zählen aber weiterhin zum Nenner der Anteile. Filtertreffer werden kompakt als Ereignisse mit positiver Bewertung gezeigt; sie belegen für sich keine ursächliche Blockierung.
+Dauerhaft und temporär blockierte Nachrichtentracks werden separat angezeigt und nicht zusammengerechnet. Die Blockierungsgründe, ihre Anteile und die Empfängerrangliste beziehen sich nur auf dauerhafte Blockierungen. Bei den Anteilen im Bereich „Blockierungsgründe“ zeigen „Differenz“ und „Änderung“ die relative Veränderung in Prozent. In anderen Bereichen werden Differenzen zwischen Anteilen als Prozentpunkte (`PP`) ausgewiesen; „Änderung“ zeigt dort die relative Veränderung. Die Blockierungsgründe `LoopDetected` und `None` werden nicht als Zeilen angezeigt, zählen aber weiterhin zum Nenner der Anteile. Filtertreffer werden kompakt als Ereignisse mit positiver Bewertung gezeigt; sie belegen für sich keine ursächliche Blockierung.
 
 `Policy` ist ein API-Ablehnungsgrund, der als „Richtlinie / Vorgabe“ übersetzt wird. Der Wert allein nennt weder die konkrete Regel noch die auslösende Aktion; diese lassen sich im Nachrichtentracking prüfen. `SpamOrVirus` allein belegt keinen bestätigten Malware-Fund.
 
@@ -143,9 +145,9 @@ TLS-Protokollgruppen erscheinen absteigend von TLS 1.3 bis TLS 1.0, gefolgt von 
 
 Die Cipher Suites werden innerhalb jeder TLS-Protokollgruppe standardmäßig grob nach Stärke absteigend sortiert. Im HTML lässt sich die Reihenfolge pro Gruppe nach Stärke oder Anzahl im aktuellen Zeitraum auf- und absteigend ändern (JavaScript erforderlich); PDF und HTML ohne JavaScript behalten die Standardsortierung. Die Einordnung bevorzugt authentifizierte AEAD-Suites mit ephemerem Schlüsselaustausch, danach andere AEAD-Suites, CBC und veraltete Verfahren; anonyme, Export- und Null-Suites folgen zuletzt. Innerhalb einer Gruppe werden 256-Bit-Suites vor 128-Bit-Suites eingeordnet, ansonsten alphabetisch. Nicht erkannte oder fehlende Angaben stehen bei der Stärkesortierung immer am Ende. Dies ist keine Sicherheitsbewertung: etwa Zertifikat, Schlüssellänge des Schlüsselaustauschs und Konfiguration sind nicht bekannt.
 
-Die Zeitfilter sind UTC. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen UTC-Tage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige UTC-Tag ist ausgeschlossen. Bei unterschiedlichen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
+Der Bericht verwendet deutsche Ortszeit: MEZ (UTC+1) im Winter und MESZ (UTC+2) im Sommer. Bei `-Days 7` umfasst der aktuelle Zeitraum die letzten sieben vollständigen deutschen Kalendertage; der Vergleich umfasst standardmäßig die unmittelbar davorliegenden sieben Tage. `-ComparisonDays` legt seine Länge unabhängig fest. Allgemein gilt: aktuell `[heute-Days, heute)`, Vergleich `[heute-Days-ComparisonDays, heute-Days)`; Start ist inklusiv, Ende exklusiv. Der heutige deutsche Kalendertag ist ausgeschlossen. Umstellungen auf Sommer- und Winterzeit werden berücksichtigt; ein Kalendertag kann dabei 23 oder 25 Stunden umfassen. Für die OData-API werden die Grenzen in UTC umgerechnet. Bei unterschiedlich langen Zeitspannen werden Gesamtzahlen direkt und nicht auf Tagesdurchschnitte normiert verglichen; die Periodenlänge beeinflusst daher die Veränderung. Mit `-NoComparison` werden weder Vergleichsdaten abgefragt noch Vergleiche im Bericht dargestellt. `-NoComparison` und `-ComparisonDays` können nicht kombiniert werden.
 
-Mit `-Hours 6` umfasst der aktuelle Zeitraum dagegen die letzten sechs Stunden bis zum Abrufzeitpunkt (UTC, sekundengenau); der Vergleich umfasst standardmäßig die sechs Stunden unmittelbar davor. `-Hours` und `-Days` können nicht zusammen angegeben werden. `-NoComparison` schaltet auch hier den Vergleich ab; `-ComparisonDays` legt alternativ dessen Länge in 24-Stunden-Tagen fest. Die Zeitgrenzen sind inklusiv am Anfang und exklusiv am Ende.
+Mit `-Hours 6` umfasst der aktuelle Zeitraum dagegen die letzten sechs tatsächlich vergangenen Stunden bis zum Abrufzeitpunkt (sekundengenau); der Vergleich umfasst standardmäßig die sechs Stunden unmittelbar davor. Die Anzeige nennt für jede Zeitgrenze MEZ oder MESZ, auch bei der doppelten Stunde der Winterzeitumstellung. `-Hours` und `-Days` können nicht zusammen angegeben werden. `-NoComparison` schaltet auch hier den Vergleich ab; `-ComparisonDays` legt alternativ dessen Länge in Zeitspannen von je 24 Stunden fest. Die Zeitgrenzen sind inklusiv am Anfang und exklusiv am Ende.
 
 OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Die API muss dafür `compute`, `cast` und `groupby` sowie die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
 
@@ -162,7 +164,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.8.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.8.0/NoSpamProxy-BlockReportNext-v0.8.0-build20261201.3.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.9.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.9.0/NoSpamProxy-BlockReportNext-v0.9.0-build20261201.4.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -345,15 +347,15 @@ Wähle die Aufgabe in der Aufgabenplanungsbibliothek aus und klicke auf **Ausfü
 |---|---|---|
 | `-ReportType` | `Both` | `HTML`, `PDF` oder `Both`; steuert die E-Mail-Anhänge. |
 | `-Template` | `NSP-dark` | Berichtsgestaltung: `NSP-dark`, `NSP-light` oder `NSP-Classic`. |
-| `-ReportName` | `NoSpamProxy Analyse` | Name in der Überschrift und im Browser-Titel des Berichts; nicht mit `-ReportSubject` zu verwechseln. |
+| `-ReportName` | `NoSpamProxy Inbound Analyse` | Name in der Überschrift und im Browser-Titel des Berichts; nicht mit `-ReportSubject` zu verwechseln. |
 | `-SMTPHosts` | Beispieladressen | SMTP-Relays, der Reihe nach versucht. |
 | `-ReportSender` | Beispieladresse | Absenderadresse. |
 | `-ReportRecipients` | Beispieladresse | BCC-Empfänger. |
 | `-ReportSubject` | `NoSpamProxy: Permanently blocked report` | E-Mail-Betreff. |
 | `-ODataBaseUrl` | erforderlich | HTTPS-Basisadresse der eigenen NoSpamProxy Web App und Service-API; für `-Help` nicht erforderlich. |
-| `-Days` | `14` | Anzahl vollständiger UTC-Tage im aktuellen Zeitraum; mindestens `1`. |
-| `-Hours` | aus | Anzahl Stunden bis zum aktuellen UTC-Zeitpunkt; mindestens `1`. Nicht mit `-Days` kombinierbar. |
-| `-ComparisonDays` | Länge des aktuellen Zeitraums | Anzahl der unmittelbar vorhergehenden 24-Stunden-Tage für den Vergleich; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
+| `-Days` | `14` | Anzahl vollständiger deutscher Kalendertage im aktuellen Zeitraum; mindestens `1`. |
+| `-Hours` | aus | Anzahl tatsächlich vergangener Stunden bis zum aktuellen Zeitpunkt; mindestens `1`. Nicht mit `-Days` kombinierbar. |
+| `-ComparisonDays` | Länge des aktuellen Zeitraums | Länge des vorhergehenden Vergleichs in Kalendertagen bei `-Days`, sonst in 24-Stunden-Zeiträumen; mindestens `1`. Nicht mit `-NoComparison` kombinierbar. |
 | `-NoComparison` | aus | Vergleichsabfrage und Vergleichsdarstellung vollständig deaktivieren. |
 | `-tlsReport` | aus | TLS-Auswertung für Empfang und erfolgreiche Zustellung aktivieren; berücksichtigt auch den Vergleichszeitraum, sofern dieser eingeschaltet ist. |
 | `-NoSend` | aus | Bericht ohne SMTP-Versand erstellen; nicht mit ausdrücklich angegebenen SMTP-/E-Mail-Parametern kombinierbar. |
@@ -367,7 +369,7 @@ Für geplante Ausführungen müssen die eigene OData-Basis-URL und die SMTP-Para
 - Aktionen und Filter werden als Ereignisse gezählt; eindeutige `MailId`-Werte werden getrennt ausgewiesen. Diese Werte sind nicht additiv als Nachrichtensumme zu interpretieren.
 - Die Attachment-Entität enthält `MimeType`, `IsQuarantined` und die verknüpfte Nachricht, aber keinen anhangspezifischen ContentFiltering-Entscheid. Temporär und permanent abgelehnte Anhänge sind daher `-`, nicht eine aus Nachrichtenereignissen abgeleitete Zahl.
 - `IsQuarantined=null` bleibt ein eigener, nicht gemeldeter Zustand und wird nicht als `false` behandelt.
-- Gesehene und als bösartig markierte URLs werden anhand ihres Hashes in Nachrichten des jeweiligen Zeitraums eindeutig gezählt. Fehlt ein URL-Hash, erscheinen diese Zahlen als `-`. Klicks mit bösartiger Bewertung werden separat anhand von `UrlVisits.VisitedOn` gezählt und müssen nicht zu den im selben Zeitraum gesehenen URLs gehören.
+- Gesehene und als bösartig markierte URLs werden anhand ihres Hashes in Inbound-Nachrichten des jeweiligen Zeitraums eindeutig gezählt. Fehlt ein URL-Hash, erscheinen diese Zahlen als `-`. Klicks mit bösartiger Bewertung werden separat anhand von `UrlVisits.VisitedOn` gezählt; sie müssen einem Inbound-Track zugeordnet sein, aber nicht zu den im selben Zeitraum gesehenen URLs gehören. Klicks ohne zuordenbaren Track bleiben ausgeschlossen.
 - Ein `Scl`-Wert oder ein Filtername allein belegt keine 32GUARDS-Zuordnung. Recall wird stattdessen anhand eindeutiger `MailId`-Werte mit `WasRecalled=true` gezählt.
 - MalwareScan-Operationen, Analyseergebnisse und tatsächliche Malware-Funde sind getrennte Größen. Malware-Kennzahlen mit identischen Werten können in einer Zeile zusammengefasst werden; bei aktiviertem Vergleich müssen die Werte in beiden Zeiträumen identisch sein. Sandbox-Funde erfordern einen expliziten `Infected`-Ergebnisstatus; unbekannte Ergebnisse zählen nicht als bestätigter Fund.
 - Werden Nachrichtentracking-Details nach Ablauf der Aufbewahrungsfrist gelöscht, fehlen die zugehörigen Analysevorgänge im Bericht. Eine `0` bei bestätigten Sandbox-Funden bedeutet daher nicht, dass im gesamten Zeitraum keine Funde aufgetreten sind.
@@ -384,4 +386,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.8.0, Build 20261201.3 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.8.0).
+Aktuelle Version: **0.9.0, Build 20261201.4 vom 01.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.9.0).

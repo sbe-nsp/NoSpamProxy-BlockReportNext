@@ -39,26 +39,50 @@ foreach ($testCase in @(
     $script:topRange = $null
     $arguments = @{ BaseUrl = "https://example.invalid"; ApiKey = "fixture" }
     if (-not $testCase.UseDefault) { $arguments.Days = $testCase.Expected }
-    $before = [DateTime]::UtcNow.Date
+    $before = (ConvertTo-NspReportTime ([DateTime]::UtcNow)).Date
     $report = Get-NspODataReportData @arguments
-    $after = [DateTime]::UtcNow.Date
+    $after = (ConvertTo-NspReportTime ([DateTime]::UtcNow)).Date
     $end = $report.Current.EndUtc
+    $localEnd = (ConvertTo-NspReportTime $end).DateTime
+    $localStart = (ConvertTo-NspReportTime $report.Current.StartUtc).DateTime
+    $localComparisonStart = (ConvertTo-NspReportTime $report.Comparison.StartUtc).DateTime
     $days = $testCase.Expected
-    Assert-True ($end -eq $before -or $end -eq $after) "Current period must end at today's UTC midnight."
+    Assert-True ($localEnd -eq $before -or $localEnd -eq $after) "Current period must end at today's German midnight."
     Assert-True ($end.Kind -eq [DateTimeKind]::Utc) "Period boundaries must use UTC."
-    Assert-True ($report.Current.StartUtc -eq $end.AddDays(-$days)) "Current period length is incorrect."
+    Assert-True ($localStart -eq $localEnd.AddDays(-$days)) "Current German calendar period length is incorrect."
     Assert-True ($report.Comparison.EndUtc -eq $report.Current.StartUtc) "Periods must be adjacent."
-    Assert-True ($report.Comparison.StartUtc -eq $report.Comparison.EndUtc.AddDays(-$days)) "Comparison period length is incorrect."
+    Assert-True ($localComparisonStart -eq $localStart.AddDays(-$days)) "German calendar comparison length is incorrect."
     Assert-True ($script:topRange.StartUtc -eq $report.Current.StartUtc -and $script:topRange.EndUtc -eq $end) "Recipient ranking must use the current period."
     Assert-True ($script:initializations -eq 1) "Valid requests must initialize the OData connection."
     Assert-True ($script:periodCalls -eq 2) "Default reports must query both periods."
 }
 Assert-True (@($script:tlsFlags | Where-Object { $_ }).Count -eq 0) "Default reports must not request TLS in either period."
 
+foreach ($testCase in @(
+        @{ Now = "2026-03-30T12:00:00Z"; Start = "2026-03-28T23:00:00Z"; End = "2026-03-29T22:00:00Z"; Hours = 23 },
+        @{ Now = "2026-10-26T12:00:00Z"; Start = "2026-10-24T22:00:00Z"; End = "2026-10-25T23:00:00Z"; Hours = 25 }
+    )) {
+    $now = [DateTime]::Parse($testCase.Now).ToUniversalTime()
+    $bounds = Get-NspDayPeriodBounds -NowUtc $now -Days 1 -ComparisonDays 1
+    $start = [DateTime]::Parse($testCase.Start).ToUniversalTime()
+    $end = [DateTime]::Parse($testCase.End).ToUniversalTime()
+    Assert-True ($bounds.StartUtc -eq $start -and $bounds.EndUtc -eq $end -and
+        ($bounds.EndUtc - $bounds.StartUtc).TotalHours -eq $testCase.Hours) "DST calendar days must convert to the exact 23- or 25-hour UTC interval."
+    Assert-True ((ConvertTo-NspReportTime $bounds.ComparisonStartUtc).DateTime -eq
+        (ConvertTo-NspReportTime $bounds.StartUtc).DateTime.AddDays(-1)) "Comparison must use the previous German calendar day."
+}
+foreach ($testCase in @(
+        @{ Now = "2026-01-15T23:30:00Z"; End = "2026-01-15T23:00:00Z" },
+        @{ Now = "2026-07-15T22:30:00Z"; End = "2026-07-15T22:00:00Z" }
+    )) {
+    $bounds = Get-NspDayPeriodBounds -NowUtc ([DateTime]::Parse($testCase.Now).ToUniversalTime()) -Days 1 -ComparisonDays 1
+    Assert-True ($bounds.EndUtc -eq [DateTime]::Parse($testCase.End).ToUniversalTime()) "German midnight must determine the current day even before UTC midnight."
+}
+
 $script:periodCalls = 0
 $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Days 7 -ComparisonDays 14
 Assert-True ($report.Comparison.EndUtc -eq $report.Current.StartUtc -and
-    $report.Comparison.StartUtc -eq $report.Current.StartUtc.AddDays(-14)) "Custom comparison must span the requested adjacent days."
+    (ConvertTo-NspReportTime $report.Comparison.StartUtc).DateTime -eq (ConvertTo-NspReportTime $report.Current.StartUtc).DateTime.AddDays(-14)) "Custom comparison must span the requested adjacent German calendar days."
 Assert-True ($script:periodCalls -eq 2) "Custom comparison must query both periods."
 
 foreach ($hours in @(1, 6, 48)) {
@@ -134,9 +158,9 @@ foreach ($arguments in @(
     Assert-True ($rejected -and $script:initializations -eq 0) "Out-of-range dates must fail before OData initialization."
 }
 
-$available = [int]([DateTime]::UtcNow.Date - [DateTime]::MinValue).TotalDays
+$available = [int]((ConvertTo-NspReportTime ([DateTime]::UtcNow)).Date - [DateTime]::MinValue).TotalDays - 1
 $report = Get-NspODataReportData -BaseUrl "https://example.invalid" -ApiKey "fixture" -Days $available -NoComparison
-Assert-True ($report.Current.StartUtc -eq [DateTime]::MinValue) "Without comparison the entire valid date range must be available."
+Assert-True ((ConvertTo-NspReportTime $report.Current.StartUtc).Date -eq [DateTime]::MinValue.AddDays(1)) "Valid early German calendar boundaries must be supported."
 foreach ($public in @($false, $true)) {
     $script:initializations = 0
     $rejected = $false

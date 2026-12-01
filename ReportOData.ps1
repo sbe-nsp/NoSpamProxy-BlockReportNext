@@ -8,6 +8,56 @@ $script:NspTlsCipherNames = $null
 $script:NspODataProgressEnabled = $false
 $script:NspODataProgressPeriod = ""
 
+function Get-NspReportTimeZone {
+    return [TimeZoneInfo]::FindSystemTimeZoneById("W. Europe Standard Time")
+}
+
+function Get-NspInboundFilter {
+    param([string] $SummaryPath)
+    if ($SummaryPath) { return "$SummaryPath/WasReceivedFromRelayServer eq false" }
+    return "WasReceivedFromRelayServer eq false"
+}
+
+function ConvertTo-NspReportTime {
+    param([Parameter(Mandatory = $true)][DateTime] $Utc)
+    if ($Utc.Kind -ne [DateTimeKind]::Utc) { throw "Report timestamps must be UTC." }
+    return [TimeZoneInfo]::ConvertTime([DateTimeOffset]::new($Utc), (Get-NspReportTimeZone))
+}
+
+function Get-NspDayPeriodBounds {
+    param(
+        [Parameter(Mandatory = $true)][DateTime] $NowUtc,
+        [Parameter(Mandatory = $true)][int] $Days,
+        [Parameter(Mandatory = $true)][int] $ComparisonDays,
+        [switch] $NoComparison
+    )
+
+    $zone = Get-NspReportTimeZone
+    $localEnd = (ConvertTo-NspReportTime $NowUtc).Date
+    $requiredDays = [long]$Days + $(if ($NoComparison) { 0 } else { [long]$ComparisonDays })
+    $availableDays = [long][Math]::Floor(($localEnd - [DateTime]::MinValue).TotalDays)
+    if ($requiredDays -gt $availableDays) { throw "The requested days are too large to calculate valid UTC periods." }
+    $localStart = $localEnd.AddDays(-$Days)
+    $localComparisonStart = if (-not $NoComparison) { $localStart.AddDays(-$ComparisonDays) }
+    $boundaries = @($localEnd, $localStart)
+    if (-not $NoComparison) { $boundaries += $localComparisonStart }
+    $utcBoundaries = foreach ($boundary in $boundaries) {
+        if ($zone.IsInvalidTime($boundary) -or $zone.IsAmbiguousTime($boundary)) {
+            throw "A requested German calendar-day boundary is invalid or ambiguous."
+        }
+        $utc = [TimeZoneInfo]::ConvertTimeToUtc($boundary, $zone)
+        if (([TimeZoneInfo]::ConvertTimeFromUtc($utc, $zone)) -ne $boundary) {
+            throw "The requested days are too large to calculate valid UTC periods."
+        }
+        $utc
+    }
+    return [pscustomobject]@{
+        EndUtc = $utcBoundaries[0]
+        StartUtc = $utcBoundaries[1]
+        ComparisonStartUtc = if (-not $NoComparison) { $utcBoundaries[2] } else { $null }
+    }
+}
+
 function Write-NspODataProgress {
     param([Parameter(Mandatory = $true)][string] $Status)
 
@@ -349,7 +399,7 @@ function Get-NspObservedUrlCounts {
 
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
-    $filter = "MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to"
+    $filter = "MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary')"
     $path = "/api/message-tracking/MessageUrlSummaries"
     $missing = Get-NspSingleAggregateCount $path "filter($filter and (Sha256Hash eq null or Sha256Hash eq ''))/aggregate(`$count as n)"
     if ($missing -gt 0) {
@@ -499,11 +549,11 @@ function Get-NspTlsCounts {
     $to = ConvertTo-NspODataDate $EndUtc
     if ($Direction -eq "Incoming") {
         $path = "/api/message-tracking/MessageTrackSummaries"
-        $filter = "Sent ge $from and Sent lt $to and (ClientIPAddress eq null or ClientIPAddress ne '127.0.0.1')"
+        $filter = "Sent ge $from and Sent lt $to and $(Get-NspInboundFilter) and (ClientIPAddress eq null or ClientIPAddress ne '127.0.0.1')"
     }
     else {
         $path = "/api/message-tracking/MessageDeliveryAttempts"
-        $filter = "DeliveryDate ge $from and DeliveryDate lt $to and Status eq 'Success' and (MessageTrackSummary/ClientIPAddress eq null or MessageTrackSummary/ClientIPAddress ne '127.0.0.1')"
+        $filter = "DeliveryDate ge $from and DeliveryDate lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and Status eq 'Success' and (MessageTrackSummary/ClientIPAddress eq null or MessageTrackSummary/ClientIPAddress ne '127.0.0.1')"
     }
 
     $cipherNames = Get-NspTlsCipherNames
@@ -547,7 +597,7 @@ function Get-NspOperationRecords {
 
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
-    $filter = "Operation/Type eq '$OperationType' and Created ge $from and Created lt $to"
+    $filter = "Operation/Type eq '$OperationType' and Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary')"
     Get-NspODataItems -Path "/api/message-tracking/MessageOperations" -PageSize 500 `
         -Query @{
             "`$filter" = $filter
@@ -688,7 +738,7 @@ function Get-NspMalwareRejectEvidence {
 
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
-    $filter = "Name eq 'malwareScan' and Decision eq 'RejectPermanent' and MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to"
+    $filter = "Name eq 'malwareScan' and Decision eq 'RejectPermanent' and MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary')"
     $actionApply = "filter($filter)/groupby((MessageTrackId,MessageTrackSummary/MailId),aggregate(`$count as n))"
     $trackIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $mailIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -714,7 +764,7 @@ function Get-NspMalwareRejectEvidence {
         $length = [Math]::Min(200, $messageIds.Count - $start)
         $chunk = [string[]]$messageIds[$start..($start + $length - 1)]
         $chunkLookup = [System.Collections.Generic.HashSet[string]]::new($chunk, [StringComparer]::InvariantCultureIgnoreCase)
-        $filterIds = "MessageTrackId in (" + ($chunk -join ",") + ") and Operation/Type eq 'MalwareScan' and Created ge $from and Created lt $to"
+        $filterIds = "MessageTrackId in (" + ($chunk -join ",") + ") and Operation/Type eq 'MalwareScan' and Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary')"
         Get-NspODataItems -Path "/api/message-tracking/MessageOperations" -PageSize 500 `
             -Query @{ "`$filter" = $filterIds; "`$expand" = "Operation"; "`$orderby" = "Id" } | ForEach-Object {
             $row = $_
@@ -768,7 +818,7 @@ function Get-NspTopSpammers {
 
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
-    $apply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and (MessageTrackSummary/Status eq 'PermanentlyBlocked' or MessageTrackSummary/Status eq 'TemporarilyBlocked') and AddressType eq 'Recipient' and (" + ($domainConditions -join " or ") + "))/groupby((Address),aggregate(`$count as n))"
+    $apply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and MessageTrackSummary/Status eq 'PermanentlyBlocked' and AddressType eq 'Recipient' and (" + ($domainConditions -join " or ") + "))/groupby((Address),aggregate(`$count as n))"
     $rankingState = @{
         Cutoff = $null
         LastCount = $null
@@ -849,7 +899,7 @@ function Get-NspODataPeriodReportData {
 
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
-    $summaryApply = "filter(Sent ge $from and Sent lt $to)/groupby((Status,RejectReason,WasReceivedFromRelayServer,WasRecalled),aggregate(`$count as n))"
+    $summaryApply = "filter(Sent ge $from and Sent lt $to and $(Get-NspInboundFilter))/groupby((Status,RejectReason,WasReceivedFromRelayServer,WasRecalled),aggregate(`$count as n))"
     $actionTargets = @(
         "(Name eq 'OutbreakDetection' and Decision eq 'RejectPermanent')",
         "(Name eq 'OutbreakDetection' and Decision eq 'RejectTemporarily')",
@@ -860,15 +910,15 @@ function Get-NspODataPeriodReportData {
         "(Name eq 'ContentFiltering' and Decision eq 'RejectPermanent')",
         "(Name eq 'ContentFiltering' and Decision eq 'RejectTemporarily')"
     ) -join " or "
-    $actionFilter = "MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and ($actionTargets)"
+    $actionFilter = "MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and ($actionTargets)"
     $actionApply = "filter($actionFilter)/groupby((Name,Decision),aggregate(`$count as n))"
     $attributedActionApply = "filter($actionFilter and MessageTrackSummary/MailId ne null)/groupby((Name,Decision),aggregate(`$count as n,MessageTrackSummary/MailId with countdistinct as UniqueCount))"
-    $filterApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and MessageTrackSummary/Status eq 'PermanentlyBlocked')/groupby((Name,Scl),aggregate(`$count as n))"
-    $attachmentApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to)/groupby((MimeType,MessageTrackSummary/Status,IsQuarantined),aggregate(`$count as n))"
-    $operationApply = "filter(Created ge $from and Created lt $to)/groupby((Operation/Type),aggregate(`$count as n))"
-    $visitApply = "filter(VisitedOn ge $from and VisitedOn lt $to)/groupby((IsMalicious),aggregate(`$count as n))"
+    $filterApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and MessageTrackSummary/Status eq 'PermanentlyBlocked')/groupby((Name,Scl),aggregate(`$count as n))"
+    $attachmentApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((MimeType,MessageTrackSummary/Status,IsQuarantined),aggregate(`$count as n))"
+    $operationApply = "filter(Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((Operation/Type),aggregate(`$count as n))"
+    $visitApply = "filter(VisitedOn ge $from and VisitedOn lt $to and $(Get-NspInboundFilter 'Url/MessageTrackSummary'))/groupby((IsMalicious),aggregate(`$count as n))"
 
-    $recallApply = "filter(Sent ge $from and Sent lt $to and WasRecalled eq true)/groupby((MailId),aggregate(`$count as n))"
+    $recallApply = "filter(Sent ge $from and Sent lt $to and $(Get-NspInboundFilter) and WasRecalled eq true)/groupby((MailId),aggregate(`$count as n))"
 
     Write-NspODataProgress "Nachrichten und Blockierungsgründe"
     $summaryRows = @(Get-NspODataApplyRows "/api/message-tracking/MessageTrackSummaries" $summaryApply "Status,RejectReason,WasReceivedFromRelayServer,WasRecalled")
@@ -964,7 +1014,7 @@ function Get-NspODataPeriodReportData {
         Add-NspCount $statusCounts $status $count
         Add-NspCount $directionCounts $direction $count
         $messageTotal += $count
-        if ($status -in @("PermanentlyBlocked", "TemporarilyBlocked")) {
+        if ($status -eq "PermanentlyBlocked") {
             Add-NspCount $reasonCounts $reason $count
         }
     }
@@ -1073,6 +1123,7 @@ function Get-NspODataReportData {
     if ($NoComparison -and $PSBoundParameters.ContainsKey("ComparisonDays")) {
         throw "-NoComparison cannot be combined with -ComparisonDays."
     }
+    $null = Get-NspReportTimeZone
     if ($hourly) {
         $nowUtc = [DateTime]::UtcNow
         $currentEnd = $nowUtc.AddTicks(-($nowUtc.Ticks % [TimeSpan]::TicksPerSecond))
@@ -1084,12 +1135,10 @@ function Get-NspODataReportData {
         $comparisonStart = if (-not $NoComparison) { $currentStart.AddHours(-$comparisonHours) }
     }
     else {
-        $currentEnd = [DateTime]::UtcNow.Date
-        $requiredDays = [long]$Days + $(if ($NoComparison) { 0 } else { [long]$ComparisonDays })
-        $availableDays = [long][Math]::Floor(($currentEnd - [DateTime]::MinValue).TotalDays)
-        if ($requiredDays -gt $availableDays) { throw "The requested days are too large to calculate valid UTC periods." }
-        $currentStart = $currentEnd.AddDays(-$Days)
-        $comparisonStart = if (-not $NoComparison) { $currentStart.AddDays(-$ComparisonDays) }
+        $bounds = Get-NspDayPeriodBounds -NowUtc ([DateTime]::UtcNow) -Days $Days -ComparisonDays $ComparisonDays -NoComparison:$NoComparison
+        $currentEnd = $bounds.EndUtc
+        $currentStart = $bounds.StartUtc
+        $comparisonStart = $bounds.ComparisonStartUtc
     }
     Write-NspODataProgress "Verbindung vorbereiten"
     Initialize-NspOData -BaseUrl $BaseUrl -ApiKey $ApiKey

@@ -60,6 +60,19 @@ function Invoke-NspODataRequest {
             ) }
         }
         "report" {
+            $inboundField = switch ($Path) {
+                "/api/message-tracking/MessageTrackSummaries" { "WasReceivedFromRelayServer" }
+                "/api/message-tracking/Actions" { "MessageTrackSummary/WasReceivedFromRelayServer" }
+                "/api/message-tracking/Filters" { "MessageTrackSummary/WasReceivedFromRelayServer" }
+                "/api/message-tracking/Attachments" { "MessageTrackSummary/WasReceivedFromRelayServer" }
+                "/api/message-tracking/MessageOperations" { "MessageTrackSummary/WasReceivedFromRelayServer" }
+                "/api/message-tracking/UrlVisits" { "Url/MessageTrackSummary/WasReceivedFromRelayServer" }
+                default { throw "Unexpected report entity: $Path" }
+            }
+            if (-not $Query["`$apply"].Contains(" and $inboundField eq false")) {
+                throw "Report entity $Path must be filtered to inbound tracks on the server."
+            }
+            [void]$script:inboundEntities.Add($Path)
             if ($Path -eq "/api/message-tracking/Actions") {
                 if ($Query["`$apply"] -match "with countdistinct as UniqueCount") {
                     $count = if ($script:inconsistentActions) { 6 } else { 2 }
@@ -83,10 +96,22 @@ function Invoke-NspODataRequest {
                 ) }
             }
             if ($Path -eq "/api/message-tracking/MessageTrackSummaries" -and $Query["`$apply"] -match "groupby\(\(MailId\)") {
+                $script:inboundRecall = $true
                 return [pscustomobject]@{ value = @(
                     [pscustomobject]@{ MailId = "mail-a"; n = 2 },
                     [pscustomobject]@{ MailId = $null; n = 3 }
                 ) }
+            }
+            if ($Path -eq "/api/message-tracking/MessageTrackSummaries") {
+                $rows = @(
+                    [pscustomobject]@{ Status = "Success"; RejectReason = $null; WasReceivedFromRelayServer = $false; WasRecalled = $false; n = 11 }
+                    [pscustomobject]@{ Status = "PermanentlyBlocked"; RejectReason = "Policy"; WasReceivedFromRelayServer = $false; WasRecalled = $false; n = 2 }
+                    [pscustomobject]@{ Status = "TemporarilyBlocked"; RejectReason = "Policy"; WasReceivedFromRelayServer = $false; WasRecalled = $false; n = 7 }
+                    [pscustomobject]@{ Status = "TemporarilyBlocked"; RejectReason = "TemporaryOnly"; WasReceivedFromRelayServer = $false; WasRecalled = $false; n = 4 }
+                    [pscustomobject]@{ Status = "Success"; RejectReason = $null; WasReceivedFromRelayServer = $true; WasRecalled = $false; n = 20 }
+                    [pscustomobject]@{ Status = "Success"; RejectReason = $null; WasReceivedFromRelayServer = $null; WasRecalled = $false; n = 30 }
+                )
+                return [pscustomobject]@{ value = @($rows | Where-Object { $null -ne $_.WasReceivedFromRelayServer -and $_.WasReceivedFromRelayServer -eq $false }) }
             }
             return [pscustomobject]@{ value = @() }
         }
@@ -163,10 +188,18 @@ function Get-NspTlsCounts {
 $script:mode = "report"
 $script:requests = 0
 $script:inconsistentActions = $false
+$script:inboundEntities = [System.Collections.Generic.HashSet[string]]::new()
+$script:inboundRecall = $false
 $script:tlsDirections = [System.Collections.Generic.List[string]]::new()
 $end = [DateTime]::UtcNow.Date
 $report = Get-NspODataPeriodReportData -StartUtc $end.AddDays(-1) -EndUtc $end
 Assert-True ($script:tlsDirections.Count -eq 0 -and $null -eq $report.TlsIncoming -and $null -eq $report.TlsOutgoing) "Default period collection must skip TLS requests."
+Assert-True ($report.MessageTotal -eq 24 -and $report.StatusCounts["Success"] -eq 11 -and $report.StatusCounts["TemporarilyBlocked"] -eq 11) "Outgoing and unknown-direction tracks must not affect summary totals; temporary status remains separate."
+Assert-True ($report.RejectReasonCounts["Policy"] -eq 2 -and -not $report.RejectReasonCounts.ContainsKey("TemporaryOnly")) "Only permanently blocked tracks must contribute to block reasons."
+foreach ($entity in @("MessageTrackSummaries", "Actions", "Filters", "Attachments", "MessageOperations", "UrlVisits")) {
+    Assert-True ($script:inboundEntities.Contains("/api/message-tracking/$entity")) "$entity must be queried with the inbound filter."
+}
+Assert-True $script:inboundRecall "Recall groups must be queried with the inbound filter."
 $filter = $report.FilterCounts["filter"]
 Assert-True ($filter.Total -eq 100005 -and $filter.PositiveScl -eq 100002 -and $filter.Scl["(null)"] -eq 3) "Aggregated filter event counts must preserve their meaning."
 Assert-True ($report.ActionCounts["malwareScan|RejectPermanent"] -eq 5 -and $report.ActionUniqueMessages["malwareScan|RejectPermanent"] -eq 1 -and $report.ActionUnattributedEvents["malwareScan|RejectPermanent"] -eq 3 -and $report.ActionUnattributedEvents["other|RejectPermanent"] -eq 4) "Aggregated action counts must preserve their meaning."

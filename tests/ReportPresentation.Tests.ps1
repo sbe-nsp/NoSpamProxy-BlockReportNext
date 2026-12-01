@@ -137,8 +137,8 @@ $current.StatusCounts = @{
     PutOnHold = 4; Success = 50; Suppressed = 5; TemporarilyBlocked = 10; FutureStatus = 6; DuplicateDrop = 7
 }
 $previous.StatusCounts = @{ PermanentlyBlocked = 10; TemporarilyBlocked = 10 }
-$current.RejectReasonCounts = @{ Policy = 15; SpamOrVirus = 15; FutureReason = 1 }
-$previous.RejectReasonCounts = @{ Policy = 5; SpamOrVirus = 10 }
+$current.RejectReasonCounts = @{ Policy = 10; SpamOrVirus = 9; FutureReason = 1 }
+$previous.RejectReasonCounts = @{ Policy = 2; SpamOrVirus = 8 }
 $current.ActionCounts = @{
     "OutbreakDetection|RejectPermanent" = 7; "OutbreakDetection|RejectTemporarily" = 8
     "validateSignatureAndDecrypt|RejectPermanent" = 9; "malwareScan|RejectPermanent" = 10
@@ -183,27 +183,36 @@ $previous.MessageTotal = 100
 foreach ($design in @("NSP-dark", "NSP-light")) {
     $cards = New-NspKpiCards $data -Design $design
     $metrics = @([regex]::Matches($cards, "(?s)<article class='metric'>.*?</article>") | ForEach-Object { $_.Value })
-    Assert-True ($metrics.Count -eq 4) "$design must show four metrics."
+    Assert-True ($metrics.Count -eq 3 -and -not $cards.Contains("Blockierungen gesamt")) "$design must show three metrics without a duplicate block total."
     Assert-True ($metrics[0].Contains("Nachrichtentracks") -and $metrics[0].Contains("+50 (+50,00%)")) "Message KPI must show its comparison change."
     Assert-True ($metrics[1].Contains("Dauerhaft blockiert") -and $metrics[1].Contains("+10 (+100,00%)")) "Permanent KPI must compare permanent counts."
     Assert-True ($metrics[2].Contains("Temporär blockiert") -and $metrics[2].Contains("0 (0,00%)")) "Temporary KPI must show unchanged counts."
-    Assert-True ($metrics[3].Contains("Blockierungen gesamt") -and $metrics[3].Contains("+10 (+50,00%)")) "Total block KPI must compare combined counts."
     $overview = New-NspOverview $data -Design $design
-    Assert-True ($overview.Contains("50,00%") -and $overview.Contains("15 aktuell") -and $overview.Contains("5 im Vergleichszeitraum")) "$design must show accurate reason shares and counts."
+    Assert-True ($overview.Contains("50,00%") -and $overview.Contains("10 aktuell") -and $overview.Contains("2 im Vergleichszeitraum")) "$design must show permanent-only reason shares and counts."
     $zeroData = [pscustomobject]@{ Current = (New-TestPeriod); Comparison = (New-TestPeriod) }
     $zeroOverview = New-NspOverview $zeroData -Design $design
     Assert-True ($zeroOverview.Contains("width:0%") -and -not $zeroOverview.Contains("NaN")) "$design must handle a zero denominator."
     if ($design -eq "NSP-dark") {
-        Assert-True ($overview.Contains("20,00%") -and $overview.Contains(">120</strong>")) "Dark distribution must use total and blocked tracks."
+        Assert-True ($overview.Contains("13,33%") -and $overview.Contains(">130</strong>")) "Dark distribution must count temporary blocks among remaining tracks."
     }
 }
 $classicCards = New-NspKpiCards $data -Design "NSP-Classic"
 $classicMetrics = @([regex]::Matches($classicCards, "(?s)<td class='metric'>.*?</td>") | ForEach-Object { $_.Value })
-Assert-True ($classicCards.Contains('<table class="metrics" role="presentation">') -and $classicMetrics.Count -eq 4) "Classic must preserve the original table-based KPI layout."
+Assert-True ($classicCards.Contains('<table class="metrics" role="presentation">') -and $classicMetrics.Count -eq 3 -and -not $classicCards.Contains("Blockierungen gesamt")) "Classic must retain its table layout with three metrics and no duplicate block total."
 Assert-True ($classicMetrics[0].Contains("Nachrichtentracks aktuell") -and $classicMetrics[0].Contains("Vergleichszeitraum: 100<br>Veränderung: +50 (+50,00%)")) "Classic must show message KPI and its comparison."
 Assert-True ($classicMetrics[1].Contains("Dauerhaft blockiert") -and $classicMetrics[1].Contains("Veränderung: +10 (+100,00%)")) "Classic must retain permanent block comparisons."
 Assert-True ($classicMetrics[2].Contains("Temporär blockiert") -and $classicMetrics[2].Contains("Veränderung: 0 (0,00%)")) "Classic must retain unchanged comparisons."
-Assert-True ($classicMetrics[3].Contains("Blockierungen gesamt") -and $classicMetrics[3].Contains("Veränderung: +10 (+50,00%)")) "Classic must retain combined block comparisons."
+$temporaryOnly = New-TestPeriod
+$temporaryOnly.MessageTotal = 10
+$temporaryOnly.StatusCounts = @{ TemporarilyBlocked = 10 }
+Assert-True ((Get-NspPeriodBlockTotal $temporaryOnly) -eq 0 -and $null -eq (Get-NspPeriodRejectReasonShare $temporaryOnly "Policy")) "Temporary-only periods must have zero total blocks and no reason percentage."
+foreach ($design in @("NSP-dark", "NSP-light", "NSP-Classic")) {
+    $currentOnlyCards = New-NspKpiCards ([pscustomobject]@{ Current = $temporaryOnly; Comparison = $null }) -Design $design
+    $pattern = if ($design -eq "NSP-Classic") { "(?s)<td class='metric'>.*?</td>" } else { "(?s)<article class='metric'>.*?</article>" }
+    $currentOnlyMetrics = @([regex]::Matches($currentOnlyCards, $pattern) | ForEach-Object { $_.Value })
+    Assert-True ($currentOnlyMetrics.Count -eq 3 -and $currentOnlyMetrics[1].Contains(">0<") -and
+        $currentOnlyMetrics[2].Contains(">10<") -and -not $currentOnlyCards.Contains("Blockierungen gesamt")) "$design must show permanent and temporary blocks separately without a duplicate total."
+}
 Assert-True ((Format-NspKpiChange 20 30) -eq '-10 (-33,33%)') "Decreases must have a minus sign."
 Assert-True ((Format-NspKpiChange 5 0) -eq '+5 (-)') "A zero baseline must not produce a percentage."
 Assert-True ((Format-NspKpiChange $null 5) -eq '-') "An unavailable value must not produce a change."
@@ -213,6 +222,10 @@ $current | Add-Member -NotePropertyName EndUtc -NotePropertyValue ([DateTime]::P
 $previous | Add-Member -NotePropertyName StartUtc -NotePropertyValue ([DateTime]::Parse("2026-10-30T00:00:00Z").ToUniversalTime())
 $previous | Add-Member -NotePropertyName EndUtc -NotePropertyValue ([DateTime]::Parse("2026-11-13T00:00:00Z").ToUniversalTime())
 $data | Add-Member -NotePropertyName GeneratedAtUtc -NotePropertyValue ([DateTime]::Parse("2026-11-27T01:00:00Z").ToUniversalTime())
+Assert-True ((Format-NspReportTime ([DateTime]::Parse("2026-03-29T00:30:00Z").ToUniversalTime())) -eq "2026-03-29 01:30:00 MEZ" -and
+    (Format-NspReportTime ([DateTime]::Parse("2026-03-29T01:30:00Z").ToUniversalTime())) -eq "2026-03-29 03:30:00 MESZ") "Spring time change must use the correct local times and labels."
+Assert-True ((Format-NspReportTime ([DateTime]::Parse("2026-10-25T00:30:00Z").ToUniversalTime())) -eq "2026-10-25 02:30:00 MESZ" -and
+    (Format-NspReportTime ([DateTime]::Parse("2026-10-25T01:30:00Z").ToUniversalTime())) -eq "2026-10-25 02:30:00 MEZ") "Repeated autumn times must have distinct timezone labels."
 $entryFixtureRoot = Join-Path $env:TEMP ("nsp-entry-test-" + [guid]::NewGuid().ToString("N"))
 $savedKey = $env:NSP_API_KEY
 try {
@@ -220,7 +233,9 @@ try {
     foreach ($file in @("Get-PermanentlyBlocked.ps1", "template.html", "template-nsp-dark.html", "template-nsp-light.html")) {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $entryFixtureRoot $file)
     }
+    $global:NspFixtureODataPath = Join-Path $root "ReportOData.ps1"
     $stub = @'
+. $global:NspFixtureODataPath
 function Get-NspODataReportDataWithProgress {
     param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport, $ODataScriptPath, $Stopwatch)
     if ($global:NspFixtureFail) { throw "fixture request failed" }
@@ -252,7 +267,11 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         $html = [IO.File]::ReadAllText($output)
         Assert-True ($global:NspFixtureCompleted -eq 1) "$design must complete the progress indicator after NoSend."
         Assert-True (-not $html.Contains("{{") -and $html.Contains("Sandbox-Analyse")) "$design must render a complete report."
-        Assert-True ($html.Contains("<title>NoSpamProxy Analyse</title>") -and $html.Contains("<h1>NoSpamProxy Analyse</h1>")) "$design must use the default report name in the page title and heading."
+        Assert-True ($html.Contains("WasReceivedFromRelayServer = false")) "$design must describe the inbound-only report scope."
+        Assert-True ([Net.WebUtility]::HtmlDecode($html).Contains("2026-11-13 bis einschließlich 2026-11-26 (deutsche Ortszeit)") -and
+            [Net.WebUtility]::HtmlDecode($html).Contains("2026-11-27 02:00:00 MEZ")) "$design must render German calendar days and local generation time."
+        Assert-True ($html.Contains("<title>NoSpamProxy Inbound Analyse</title>") -and $html.Contains("<h1>NoSpamProxy Inbound Analyse</h1>")) "$design must use the default report name in the page title and heading."
+        Assert-True (-not $html.Contains("Blockierungen gesamt")) "$design must not show the removed block total."
         Assert-True (-not $global:NspFixtureArguments.TlsReport -and -not ($html -match 'tls-incoming|tls-outgoing|BEGIN_TLS_REPORT|END_TLS_REPORT')) "$design must omit TLS panels and navigation by default."
         if ($design -eq "NSP-Classic") {
             Assert-True ($html.Contains('<table class="metrics" role="presentation">')) "Classic selection must use the original layout."
@@ -299,8 +318,13 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
         $decodedHtml = [Net.WebUtility]::HtmlDecode([IO.File]::ReadAllText($output))
         Assert-True ($global:NspFixtureArguments.Hours -eq 6 -and -not $global:NspFixtureArguments.HasDays -and -not $global:NspFixtureArguments.HasComparisonDays) "$design must forward the hourly mode without implicit day options."
-        Assert-True ($decodedHtml.Contains("2026-11-27 06:30:45 bis vor 2026-11-27 12:30:45 (UTC)") -and
-            $decodedHtml.Contains("2026-11-27 00:30:45 bis vor 2026-11-27 06:30:45 (UTC)")) "$design must show exact exclusive hourly boundaries for both periods."
+        Assert-True ($decodedHtml.Contains("2026-11-27 07:30:45 MEZ bis vor 2026-11-27 13:30:45 MEZ") -and
+            $decodedHtml.Contains("2026-11-27 01:30:45 MEZ bis vor 2026-11-27 07:30:45 MEZ")) "$design must show exact exclusive hourly boundaries in German time for both periods."
+        Assert-True (-not ($decodedHtml -match 'Aktuell · UTC|Vergleichszeitraum · UTC|vollständig in UTC')) "$design must not label report times as UTC."
+        $current.StartUtc = [DateTime]::Parse("2026-11-13T00:00:00Z").ToUniversalTime()
+        $current.EndUtc = [DateTime]::Parse("2026-11-27T00:00:00Z").ToUniversalTime()
+        $previous.StartUtc = [DateTime]::Parse("2026-10-30T00:00:00Z").ToUniversalTime()
+        $previous.EndUtc = [DateTime]::Parse("2026-11-13T00:00:00Z").ToUniversalTime()
     }
     $global:NspFixtureFail = $true
     $global:NspFixtureCompleted = 0
@@ -328,7 +352,7 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
 }
 finally {
     Remove-Item Function:\Write-Progress -ErrorAction SilentlyContinue
-    Remove-Variable NspFixtureReport, NspFixtureFail, NspFixtureCompleted, NspFixtureArguments -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable NspFixtureReport, NspFixtureFail, NspFixtureCompleted, NspFixtureArguments, NspFixtureODataPath -Scope Global -ErrorAction SilentlyContinue
     if ($null -eq $savedKey) { Remove-Item Env:\NSP_API_KEY -ErrorAction SilentlyContinue }
     else { $env:NSP_API_KEY = $savedKey }
     if (Test-Path -LiteralPath $entryFixtureRoot -PathType Container) {
@@ -364,7 +388,9 @@ Assert-True ($content -match "32Guards / RejectPermanent – Ereignisse</td><td 
 Assert-True ($content -match "E-Mails abgewiesen wegen Malware</td><td class='num'>12</td><td class='num'>4</td>") "Grouped malware message counts must retain their values."
 Assert-True ($content -match "DeepFile-Analysevorgänge</td><td class='num'>6</td>") "DeepFile operations must not be relabeled as file counts."
 Assert-True ($content -match "Nachrichtentracks mit einem Befund</td><td class='num'>2</td>") "DeepFile findings must remain track counts."
-Assert-True ($content -match "Richtlinien / Vorgaben \(Policy\) – Anteil an blockierten Nachrichten</td><td class='num'>50,00%</td><td class='num'>25,00%</td><td class='num'>100,00%</td><td class='num'>100,00%</td>") "Block reason share differences must show relative percent change."
+Assert-True ($content -match "Richtlinien / Vorgaben \(Policy\) – Anteil an blockierten Nachrichten</td><td class='num'>50,00%</td><td class='num'>20,00%</td><td class='num'>150,00%</td><td class='num'>150,00%</td>") "Permanent block reason shares must show relative percent change."
+Assert-True ($content.Contains("Häufigste Empfänger dauerhaft blockierter Nachrichten") -and
+    -not $content.Contains("dauerhaft oder temporär blockierter Nachrichten")) "Recipient ranking must describe permanent blocks only."
 Assert-True (-not $content.Contains("n/a")) "Missing values must be displayed as a dash throughout the report."
 Assert-True (-not ($content -match "<h2>[1-9]\. ")) "Report panel headings must not be numbered."
 foreach ($id in @("status", "reasons", "filter", "malware", "sandbox", "urls", "recall", "deepfile", "mime")) {
@@ -443,6 +469,29 @@ Assert-True (-not ($mime -match "<details[^>]*\sopen")) "MIME details must initi
 Assert-True ($mime.Contains("text/&lt;script&gt;") -and -not $mime.Contains("text/<script>")) "MIME labels must be HTML encoded."
 Assert-True ($mime.Contains("Aktuell: 3") -and $mime.Contains("Vergleich: 2")) "Collapsed MIME summaries must show both counts."
 Assert-True ($mime.Contains("Status der Nachricht: Erfolgreich zugestellt")) "MIME details must use translated status labels."
+
+$mimeCurrent = New-TestPeriod
+$mimePrevious = New-TestPeriod
+foreach ($i in 1..16) {
+    $name = "application/x-test-{0:D2}" -f $i
+    $mimeCurrent.AttachmentCounts[$name] = @{ Total = 17 - $i; Status = @{}; Quarantined = 0 }
+    $mimePrevious.AttachmentCounts[$name] = @{ Total = 17 - $i; Status = @{}; Quarantined = 0 }
+}
+$mimePrevious.AttachmentCounts["application/previous-only"] = @{ Total = 100; Status = @{}; Quarantined = 0 }
+foreach ($mimeData in @(
+        [pscustomobject]@{ Current = $mimeCurrent; Comparison = $mimePrevious; TopSpammers = @() },
+        [pscustomobject]@{ Current = $mimeCurrent; Comparison = $null; TopSpammers = @() }
+    )) {
+    $ranking = [regex]::Match((New-NspReportContent $mimeData), "(?s)<section class='panel' id='mime'>.*?</section>").Value
+    Assert-True (([regex]::Matches($ranking, "<details class='mime-details'>")).Count -eq 15 -and
+        $ranking.Contains("application/x-test-15") -and -not $ranking.Contains("application/x-test-16") -and
+        -not $ranking.Contains("application/previous-only") -and $ranking.Contains("Die 15 häufigsten MIME-Typen")) "MIME ranking must show the top 15 current types, with or without comparison."
+}
+$fallbackData = [pscustomobject]@{ Current = (New-TestPeriod); Comparison = $mimePrevious; TopSpammers = @() }
+$fallback = [regex]::Match((New-NspReportContent $fallbackData), "(?s)<section class='panel' id='mime'>.*?</section>").Value
+Assert-True (([regex]::Matches($fallback, "<details class='mime-details'>")).Count -eq 15 -and
+    $fallback.Contains("application/previous-only") -and $fallback.Contains("application/x-test-14") -and
+    -not $fallback.Contains("application/x-test-15")) "An empty current period must rank the top 15 comparison types."
 
 $previous.MalwareRejectEvidence.InfectedPartCount = 2
 $different = [Net.WebUtility]::HtmlDecode((New-NspReportContent $data))

@@ -49,13 +49,14 @@
           <h1>{{REPORT_NAME}}</h1>
           <p class="period">Aktueller Zeitraum: {{CURRENT_RANGE}}</p>
           <!-- BEGIN_COMPARISON --><p class="period">Vergleichszeitraum: {{PREVIOUS_RANGE}}</p><!-- END_COMPARISON -->
+          <p class="period">Nur Inbound-Nachrichtentracks (WasReceivedFromRelayServer = false).</p>
         </div>
       </div>
       <div class="version">Version {{REPORT_VERSION}}</div>
     </header>
     {{KPI_CARDS}}
     {{REPORT_CONTENT}}
-    <p class="footnote">Erstellt am {{GENERATED_AT}}. Die angegebenen Kalendertage gelten jeweils vollständig in UTC. {{ROUNDING_NOTE}} Quelle: NoSpamProxy OData-Service.</p>
+    <p class="footnote">Erstellt am {{GENERATED_AT}}. Die angegebenen Kalendertage gelten jeweils vollständig in deutscher Ortszeit. {{ROUNDING_NOTE}} Quelle: NoSpamProxy OData-Service.</p>
   </main>
 </body>
 </html>

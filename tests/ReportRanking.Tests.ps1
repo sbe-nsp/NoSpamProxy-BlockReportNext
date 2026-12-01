@@ -20,13 +20,21 @@ function Invoke-NspODataRequest {
     if ($Path -ne "/api/message-tracking/MessageAddresses" -or $Query["`$orderby"] -notin @("n desc,Address", "Address")) {
         throw "Unexpected ranking request."
     }
+    if (-not $Query["`$apply"].Contains(" and MessageTrackSummary/WasReceivedFromRelayServer eq false")) {
+        throw "Recipient ranking must be filtered to inbound tracks."
+    }
+    if (-not $Query["`$apply"].Contains(" and MessageTrackSummary/Status eq 'PermanentlyBlocked'") -or
+        $Query["`$apply"].Contains("TemporarilyBlocked")) {
+        throw "Recipient ranking must include only permanently blocked tracks."
+    }
     $script:requests++
-    $orderedRows = if ($Query["`$orderby"] -eq "Address") {
-        @($script:rows | Sort-Object -Property Address)
+    $eligibleRows = @($script:rows | Where-Object { $_.Status -eq "PermanentlyBlocked" })
+    $orderedRows = @(if ($Query["`$orderby"] -eq "Address") {
+        $eligibleRows | Sort-Object -Property Address
     }
     else {
-        @($script:rows)
-    }
+        $eligibleRows
+    })
     $skip = if ($script:repeatPage) { 0 } else { [int]$Query["`$skip"] }
     $size = [int]$Query["`$top"]
     $values = @(
@@ -38,15 +46,15 @@ function Invoke-NspODataRequest {
 }
 
 function Add-RankRow {
-    param([string] $Address, [long] $Count)
-    $script:rows.Add([pscustomobject]@{ Address = $Address; n = $Count })
+    param([string] $Address, [long] $Count, [string] $Status = "PermanentlyBlocked")
+    $script:rows.Add([pscustomobject]@{ Address = $Address; n = $Count; Status = $Status })
 }
 
 function Assert-Ranking {
     param([string] $Message)
     $end = [DateTime]::UtcNow.Date
     $expected = @(
-        $script:rows | Sort-Object -Property Address | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Address) } |
+        $script:rows | Sort-Object -Property Address | Where-Object { $_.Status -eq "PermanentlyBlocked" -and -not [string]::IsNullOrWhiteSpace($_.Address) } |
             ForEach-Object { [pscustomobject]@{ Address = $_.Address; Count = [long]$_.n } } |
             Sort-Object -Property @{ Expression = "Count"; Descending = $true }, @{ Expression = "Address"; Ascending = $true } |
             Select-Object -First 10
@@ -64,6 +72,11 @@ $script:requests = 0
 Add-RankRow " " 1000
 foreach ($i in 1..4) { Add-RankRow ("person-{0}@example.invalid" -f $i) (100 - $i) }
 Assert-Ranking "A short ranking"
+
+$script:rows.Clear()
+Add-RankRow "temporary@example.invalid" 100 "TemporarilyBlocked"
+Add-RankRow "permanent@example.invalid" 2
+Assert-Ranking "A ranking with a higher temporary-only recipient"
 
 $script:rows.Clear()
 $script:requests = 0
