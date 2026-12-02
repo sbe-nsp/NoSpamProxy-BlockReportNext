@@ -23,6 +23,9 @@ ohne Edge oder bei einem PDF-Fehler wird HTML als Fallback verwendet.
 Gestaltung des Berichts: NSP-dark (Standard), NSP-light oder NSP-Classic.
 .PARAMETER ReportName
 Name in der Berichtsüberschrift und im Browser-Titel. Standard: NoSpamProxy Inbound Analyse.
+.PARAMETER Logo
+Pfad zu einem eigenen PNG-, JPG-, JPEG- oder SVG-Logo. Wird eingebettet und unter Beibehaltung
+des Seitenverhältnisses auf die maximale Größe des Standardlogos begrenzt.
 .PARAMETER SMTPHosts
 Ein oder mehrere SMTP-Relay-Hostnamen/IP-Adressen. Versand über TCP 25; die Beispielwerte ersetzen.
 .PARAMETER ReportSender
@@ -96,6 +99,8 @@ param(
     [string] $Template = "NSP-dark",
     [ValidateScript({ -not [string]::IsNullOrWhiteSpace($_) })]
     [string] $ReportName = "NoSpamProxy Inbound Analyse",
+    [ValidateScript({ -not [string]::IsNullOrWhiteSpace($_) })]
+    [string] $Logo,
     [string[]] $SMTPHosts = @("192.0.2.1", "192.0.2.2"),
     [string] $ReportSender = "admin@example.invalid",
     [string[]] $ReportRecipients = @("admin@example.invalid"),
@@ -135,7 +140,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.9.2 (Build 20261202.2, 2026-12-02)"
+$reportVersion = "0.10.0 (Build 20261202.3, 2026-12-02)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -177,6 +182,90 @@ function Get-NspEmbeddedLogo {
         if ($bytes[$i] -ne $signature[$i]) { throw "The embedded report logo is not a PNG image." }
     }
     return [pscustomobject]@{ DataUri = $matches[0].Value; Bytes = $bytes }
+}
+
+function Get-NspCustomLogo {
+    param([Parameter(Mandatory = $true)][string] $Path)
+
+    $file = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($file -isnot [IO.FileInfo]) { throw "-Logo must reference an image file." }
+    $extension = $file.Extension.ToLowerInvariant()
+    if ($extension -notin @(".png", ".jpg", ".jpeg", ".svg")) {
+        throw "-Logo supports only PNG, JPG, JPEG and SVG files."
+    }
+    $bytes = [IO.File]::ReadAllBytes($file.FullName)
+    if ($extension -eq ".svg") {
+        $settings = [Xml.XmlReaderSettings]::new()
+        $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+        $settings.XmlResolver = $null
+        $stream = [IO.MemoryStream]::new($bytes, $false)
+        $reader = $null
+        try {
+            $reader = [Xml.XmlReader]::Create($stream, $settings)
+            $document = [Xml.XmlDocument]::new()
+            $document.XmlResolver = $null
+            $document.Load($reader)
+            if ($document.DocumentElement.LocalName -ne "svg" -or
+                $document.DocumentElement.NamespaceURI -ne "http://www.w3.org/2000/svg") {
+                throw "-Logo does not contain a valid SVG root element."
+            }
+        }
+        finally {
+            if ($null -ne $reader) { $reader.Dispose() }
+            $stream.Dispose()
+        }
+        $mime = "image/svg+xml"
+    }
+    else {
+        Add-Type -AssemblyName System.Drawing
+        $stream = [IO.MemoryStream]::new($bytes, $false)
+        $image = $null
+        try {
+            $image = [Drawing.Image]::FromStream($stream)
+            $format = if ($extension -eq ".png") { [Drawing.Imaging.ImageFormat]::Png } else { [Drawing.Imaging.ImageFormat]::Jpeg }
+            if ($image.RawFormat.Guid -ne $format.Guid) { throw "-Logo image format does not match its file extension." }
+        }
+        finally {
+            if ($null -ne $image) { $image.Dispose() }
+            $stream.Dispose()
+        }
+        $mime = if ($extension -eq ".png") { "image/png" } else { "image/jpeg" }
+    }
+    return "data:$mime;base64,$([Convert]::ToBase64String($bytes))"
+}
+
+function Set-NspReportLogo {
+    param(
+        [Parameter(Mandatory = $true)][string] $Template,
+        [Parameter(Mandatory = $true)][string] $DataUri,
+        [Parameter(Mandatory = $true)][string] $Design
+    )
+
+    $default = Get-NspEmbeddedLogo $Template
+    Add-Type -AssemblyName System.Drawing
+    $stream = [IO.MemoryStream]::new([byte[]]$default.Bytes, $false)
+    $image = $null
+    try {
+        $image = [Drawing.Image]::FromStream($stream)
+        $width = if ($Design -eq "NSP-Classic") { 180 } else { 158 }
+        $padding = switch ($Design) { "NSP-Classic" { 16 }; "NSP-dark" { 10 }; default { 0 } }
+        $height = ($width - $padding) * $image.Height / $image.Width + $padding
+        $mobileHeight = (140 - $padding) * $image.Height / $image.Width + $padding
+    }
+    finally {
+        if ($null -ne $image) { $image.Dispose() }
+        $stream.Dispose()
+    }
+    $heightText = $height.ToString("0.####", [Globalization.CultureInfo]::InvariantCulture)
+    $tag = [regex]::Match($Template, '<img\b[^>]*src="' + [regex]::Escape($default.DataUri) + '"[^>]*>')
+    if (-not $tag.Success) { throw "The report template logo element was not found." }
+    if ($Design -eq "NSP-Classic") {
+        $mobileHeightText = $mobileHeight.ToString("0.####", [Globalization.CultureInfo]::InvariantCulture)
+        $Template = $Template.Replace("</head>", "<style>@media(max-width:560px){.nsp-custom-logo{width:140px!important;height:$($mobileHeightText)px!important}}</style></head>")
+    }
+    $class = if ($Design -eq "NSP-Classic") { "logo nsp-custom-logo" } else { "nsp-custom-logo" }
+    $replacement = "<img class='$class' src='$DataUri' alt='Logo' style='display:block;width:$($width)px;height:$($heightText)px;max-width:100%;object-fit:contain'>"
+    return $Template.Replace($tag.Value, $replacement)
 }
 
 function New-NspReportMailMessage {
@@ -945,6 +1034,7 @@ $templateFile = switch ($Template) {
 }
 $templatePath = Join-Path $PSScriptRoot $templateFile
 if (-not (Test-Path -LiteralPath $templatePath -PathType Leaf)) { throw "Required HTML template not found: $templateFile" }
+$customLogo = if ($PSBoundParameters.ContainsKey("Logo")) { Get-NspCustomLogo -Path $Logo }
 
 $temporaryRoot = Join-Path $env:TEMP ("nsp-report-" + [guid]::NewGuid().ToString("N"))
 $htmlPath = Join-Path $temporaryRoot "report.html"
@@ -972,6 +1062,7 @@ try {
     $overview = if ($Template -ne "NSP-Classic") { New-NspOverview $reportData -Design $Template } else { "" }
     $templateHtml = [IO.File]::ReadAllText($templatePath, [Text.Encoding]::UTF8)
     [void](Get-NspEmbeddedLogo $templateHtml)
+    if ($customLogo) { $templateHtml = Set-NspReportLogo -Template $templateHtml -DataUri $customLogo -Design $Template }
 
     $currentRange = Format-NspReportRange $reportData.Current -Hourly:$PSBoundParameters.ContainsKey("Hours")
     if ($null -ne $reportData.Comparison) {

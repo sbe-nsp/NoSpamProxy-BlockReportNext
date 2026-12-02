@@ -1,3 +1,15 @@
+## [0.10.0] - Build 20261202.3 - 2026-12-02
+
+### Eigenes Berichtslogo
+- Der neue Parameter `-Logo` akzeptiert einen lokalen Dateipfad zu PNG-, JPG-, JPEG- oder SVG-Dateien und ersetzt das eingebettete Standardlogo.
+- Eigene Logos werden als Daten-URI in die HTML-Datei eingebettet. Nach der Erstellung ist kein Zugriff auf die Originaldatei nötig; das Logo wird auch in der PDF-Ausgabe verwendet.
+- Alle drei Vorlagen begrenzen Breite und Höhe auf die Abmessungen ihres jeweiligen Standardlogos. Das Seitenverhältnis bleibt erhalten, auch bei besonders hohen oder breiten Bildern; die kleinere mobile Darstellung der klassischen Vorlage wird berücksichtigt.
+- Ohne `-Logo` bleibt das bisherige Logo unverändert. Fehlende Dateien, nicht unterstützte Formate und ungültige Bilddateien werden vor der Datenabfrage zurückgewiesen. SVG-Dateien mit DTD sind nicht zulässig.
+
+### Aufruf
+- Beispiel: `.\Get-PermanentlyBlocked.ps1 -ODataBaseUrl $odataBaseUrl -Logo 'C:\Bilder\Firmenlogo.png' -NoSend -OutputPath "$env:TEMP\NoSpamProxy-Report.html"`.
+- SVG-Dateien sollten ohne externe Ressourcen darstellbar sein. Zum Aktualisieren die beiden PowerShell-Dateien und die drei HTML-Vorlagen gemeinsam aus dem Anwenderpaket übernehmen.
+
 ## [0.9.2] - Build 20261202.2 - 2026-12-02
 
 ### Stabilität der Aktionsauswertung

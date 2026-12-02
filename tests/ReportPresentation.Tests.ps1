@@ -263,6 +263,35 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
     $global:NspFixtureReport = $data
     $global:NspFixtureFail = $false
     $env:NSP_API_KEY = "fixture"
+    Add-Type -AssemblyName System.Drawing
+    $logoFiles = @()
+    foreach ($extension in @("png", "jpg", "jpeg")) {
+        $logoPath = Join-Path $entryFixtureRoot "custom.$extension"
+        $bitmap = [Drawing.Bitmap]::new(40, 400)
+        try {
+            $format = if ($extension -eq "png") { [Drawing.Imaging.ImageFormat]::Png } else { [Drawing.Imaging.ImageFormat]::Jpeg }
+            $bitmap.Save($logoPath, $format)
+        }
+        finally { $bitmap.Dispose() }
+        $logoFiles += $logoPath
+    }
+    $svgPath = Join-Path $entryFixtureRoot "custom.svg"
+    [IO.File]::WriteAllText($svgPath, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 40"><rect width="400" height="40" fill="blue"/></svg>')
+    $logoFiles += $svgPath
+    foreach ($invalid in @(
+        @{ Name = "missing.png"; Content = $null },
+        @{ Name = "invalid.png"; Content = "not an image" },
+        @{ Name = "invalid.svg"; Content = "<html/>" },
+        @{ Name = "invalid.gif"; Content = "not supported" },
+        @{ Name = "dtd.svg"; Content = '<!DOCTYPE svg [<!ENTITY x "test">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>' }
+    )) {
+        $invalidPath = Join-Path $entryFixtureRoot $invalid.Name
+        if ($null -ne $invalid.Content) { [IO.File]::WriteAllText($invalidPath, $invalid.Content) }
+        $failed = $false
+        try { Get-NspCustomLogo $invalidPath | Out-Null }
+        catch { $failed = $true }
+        Assert-True $failed "Invalid or missing logo $($invalid.Name) must fail explicitly."
+    }
     foreach ($design in @("NSP-dark", "NSP-light", "NSP-Classic")) {
         $global:NspFixtureCompleted = 0
         $output = Join-Path $entryFixtureRoot "$design.html"
@@ -284,6 +313,16 @@ function Write-NspReportProgress { param($Status, $Stopwatch) }
         else {
             Assert-True ($html.Contains($design)) "$design selection must use the matching template."
         }
+        $defaultLogo = Get-NspEmbeddedLogo $html
+        foreach ($logoPath in $logoFiles) {
+            $arguments.Logo = $logoPath
+            & (Join-Path $entryFixtureRoot "Get-PermanentlyBlocked.ps1") @arguments
+            $customHtml = [IO.File]::ReadAllText($output)
+            $uri = Get-NspCustomLogo $logoPath
+            Assert-True ($customHtml.Contains($uri) -and -not $customHtml.Contains($defaultLogo.DataUri) -and
+                $customHtml.Contains("object-fit:contain") -and $customHtml.Contains("nsp-custom-logo")) "$design must replace and embed the custom logo within a constrained image box."
+        }
+        $arguments.Remove("Logo")
         $arguments.Days = 7
         $arguments.ComparisonDays = 30
         $arguments.tlsReport = $true
