@@ -135,7 +135,7 @@ if ($Help) {
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
-$reportVersion = "0.9.0 (Build 20261201.4, 2026-12-01)"
+$reportVersion = "0.9.1 (Build 20261202.1, 2026-12-02)"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Web
 . (Join-Path $PSScriptRoot "ReportOData.ps1")
@@ -676,7 +676,7 @@ function New-NspReportContent {
                 "OutbreakDetection|RejectPermanent", "OutbreakDetection|RejectTemporarily",
                 "validateSignatureAndDecrypt|RejectPermanent", "malwareScan|RejectPermanent",
                 "fraudDetection|RejectPermanent", "greylisting|RejectTemporarily",
-                "ContentFiltering|RejectTemporarily"
+                "ContentFiltering|RejectTemporarily", "ContentFiltering|RejectPermanent"
             )
         if ($showDetails) {
             Add-NspCountTableRow -ShowComparison:$showComparison $engineRows "$name / $decision – eindeutige MailIds" `
@@ -774,8 +774,7 @@ function New-NspReportContent {
     Add-NspCountTableRow -ShowComparison:$showComparison $deepRows "Nachrichtentracks mit einem Befund" $current.DeepFileEvidence.ConfirmedTrackCount $previous.DeepFileEvidence.ConfirmedTrackCount
     Add-NspCountTableRow -ShowComparison:$showComparison $deepRows "Operationen mit bestätigtem Fund" $current.DeepFileEvidence.ConfirmedOperationCount $previous.DeepFileEvidence.ConfirmedOperationCount
     Add-NspCountTableRow -ShowComparison:$showComparison $deepRows "Analyseergebnisse mit Status Infected" $current.DeepFileEvidence.ConfirmedFileCount $previous.DeepFileEvidence.ConfirmedFileCount
-    Add-NspCountTableRow -ShowComparison:$showComparison $deepRows "Unvollständige / nicht eindeutige Ergebnisse" $current.DeepFileEvidence.InconclusiveOperationCount $previous.DeepFileEvidence.InconclusiveOperationCount
-    $deepStatuses = @(@($current.DeepFileEvidence.StatusCounts.Keys) + @($previous.DeepFileEvidence.StatusCounts.Keys) | Where-Object { $_ } | Sort-Object -Unique)
+    $deepStatuses = @(@($current.DeepFileEvidence.StatusCounts.Keys) + @($previous.DeepFileEvidence.StatusCounts.Keys) | Where-Object { $_ -and $_ -ne "FilesSkipped" } | Sort-Object -Unique)
     foreach ($status in $deepStatuses) {
         Add-NspCountTableRow -ShowComparison:$showComparison $deepRows "DeepFile-Status: $status" `
             (Get-NspDictionaryCount $current.DeepFileEvidence.StatusCounts $status) `

@@ -1,3 +1,10 @@
+## [0.9.1] - Build 20261202.1 - 2026-12-02
+
+### Berichtsdarstellung
+- Im Bereich „32Guards DeepFile Analyzer“ entfallen die Zeilen „Unvollständige / nicht eindeutige Ergebnisse“ und „DeepFile-Status: FilesSkipped“. Andere Status, Analysevorgänge und bestätigte Befunde bleiben sichtbar.
+- Im Bereich „Engine-Aktionen“ entfallen für `ContentFiltering / RejectPermanent` die Zeilen „eindeutige MailIds“ und „Ereignisse ohne MailId“. Die zugehörige Ereigniszahl und die Detailzeilen anderer Aktionen bleiben erhalten.
+- Die Änderung betrifft die Darstellung in allen Vorlagen, mit und ohne Vergleich; Datenerhebung und übrige Kennzahlen bleiben unverändert.
+
 ## [0.9.0] - Build 20261201.4 - 2026-12-01
 
 ### Geändert: ausschließlich Inbound

@@ -160,6 +160,11 @@ $previous.MalwareRejectEvidence.RejectedTrackCount = 4
 $previous.MalwareRejectEvidence.InfectedPartCount = 4
 $current.DeepFileEvidence.OperationCount = 6
 $current.DeepFileEvidence.ConfirmedTrackCount = 2
+$current.DeepFileEvidence.InconclusiveOperationCount = 3
+$current.DeepFileEvidence.StatusCounts = @{ FilesSkipped = 3; Infected = 2 }
+$previous.DeepFileEvidence.StatusCounts = @{ FilesSkipped = 1; NoMalwareFound = 4 }
+$current.ActionUniqueMessages = @{ "ContentFiltering|RejectPermanent" = 8; "FutureAction|RejectPermanent" = 9 }
+$current.ActionUnattributedEvents = @{ "ContentFiltering|RejectPermanent" = 2; "FutureAction|RejectPermanent" = 3 }
 $current.AttachmentCounts = @{
     "application/pdf" = @{ Total = 3; Status = @{ Success = 2; PermanentlyBlocked = 1 }; Quarantined = 1 }
     "text/<script>" = @{ Total = 1; Status = @{ TemporarilyBlocked = 1 }; Quarantined = 0 }
@@ -384,6 +389,22 @@ foreach ($label in @(
     Assert-True (-not $content.Contains($label)) "Unexpected row: $label"
 }
 Assert-True ($content.Contains("<td>FutureAction / RejectPermanent – Ereignisse</td>")) "Unknown action labels must remain visible."
+foreach ($comparison in @($previous, $null)) {
+    $sectionData = [pscustomobject]@{ Current = $current; Comparison = $comparison; TopSpammers = @() }
+    $sections = [Net.WebUtility]::HtmlDecode((New-NspReportContent $sectionData))
+    $engine = [regex]::Match($sections, "(?s)<section class='panel' id='engine'>.*?</section>").Value
+    $deep = [regex]::Match($sections, "(?s)<section class='panel' id='deepfile'>.*?</section>").Value
+    Assert-True ($engine.Contains("<td>ContentFiltering / RejectPermanent – Ereignisse</td><td class='num'>14</td>") -and
+        -not $engine.Contains("ContentFiltering / RejectPermanent – eindeutige MailIds") -and
+        -not $engine.Contains("ContentFiltering / RejectPermanent – Ereignisse ohne MailId")) "Only the two specified ContentFiltering detail rows must be removed."
+    Assert-True ($engine.Contains("FutureAction / RejectPermanent – eindeutige MailIds") -and
+        $engine.Contains("FutureAction / RejectPermanent – Ereignisse ohne MailId")) "Other action details must remain visible."
+    Assert-True (-not $deep.Contains("Unvollständige / nicht eindeutige Ergebnisse") -and
+        -not $deep.Contains("DeepFile-Status: FilesSkipped") -and $deep.Contains("DeepFile-Status: Infected")) "Only the specified DeepFile rows must be removed."
+    if ($null -ne $comparison) {
+        Assert-True ($deep.Contains("DeepFile-Status: NoMalwareFound")) "Other comparison-only DeepFile statuses must remain visible."
+    }
+}
 Assert-True ($content -match "32Guards / RejectPermanent – Ereignisse</td><td class='num'>7</td><td class='num'>0</td>") "Translated actions must retain their counts."
 Assert-True ($content -match "E-Mails abgewiesen wegen Malware</td><td class='num'>12</td><td class='num'>4</td>") "Grouped malware message counts must retain their values."
 Assert-True ($content -match "DeepFile-Analysevorgänge</td><td class='num'>6</td>") "DeepFile operations must not be relabeled as file counts."
