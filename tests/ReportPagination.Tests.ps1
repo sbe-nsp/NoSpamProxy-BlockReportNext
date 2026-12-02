@@ -74,15 +74,17 @@ function Invoke-NspODataRequest {
             }
             [void]$script:inboundEntities.Add($Path)
             if ($Path -eq "/api/message-tracking/Actions") {
-                if ($Query["`$apply"] -match "with countdistinct as UniqueCount") {
-                    $count = if ($script:inconsistentActions) { 6 } else { 2 }
-                    return [pscustomobject]@{ value = @(
-                        [pscustomobject]@{ Name = "malwareScan"; Decision = "RejectPermanent"; n = $count; UniqueCount = 1 }
-                    ) }
+                if ($Query["`$apply"] -notmatch "compute\(MessageTrackSummary/MailId eq null as MissingMailId\)/groupby\(\(Name,Decision,MissingMailId\)" -or
+                    $Query["`$apply"] -notmatch "with countdistinct as UniqueCount" -or $Query["`$orderby"] -ne "Name,Decision,MissingMailId") {
+                    throw "Action counts must be aggregated together by MailId availability."
                 }
+                $script:actionRequests++
+                $unique = if ($script:inconsistentActions) { 3 } else { 1 }
+                $missing = if ($script:invalidMissingFlag) { $null } else { $false }
                 return [pscustomobject]@{ value = @(
-                    [pscustomobject]@{ Name = "malwareScan"; Decision = "RejectPermanent"; n = 5 },
-                    [pscustomobject]@{ Name = "other"; Decision = "RejectPermanent"; n = 4 }
+                    [pscustomobject]@{ Name = "malwareScan"; Decision = "RejectPermanent"; MissingMailId = $missing; n = 2; UniqueCount = $unique },
+                    [pscustomobject]@{ Name = "malwareScan"; Decision = "RejectPermanent"; MissingMailId = $true; n = 3; UniqueCount = 0 },
+                    [pscustomobject]@{ Name = "other"; Decision = "RejectPermanent"; MissingMailId = $true; n = 4; UniqueCount = 0 }
                 ) }
             }
             if ($Path -eq "/api/message-tracking/Filters") {
@@ -188,6 +190,8 @@ function Get-NspTlsCounts {
 $script:mode = "report"
 $script:requests = 0
 $script:inconsistentActions = $false
+$script:invalidMissingFlag = $false
+$script:actionRequests = 0
 $script:inboundEntities = [System.Collections.Generic.HashSet[string]]::new()
 $script:inboundRecall = $false
 $script:tlsDirections = [System.Collections.Generic.List[string]]::new()
@@ -203,6 +207,7 @@ Assert-True $script:inboundRecall "Recall groups must be queried with the inboun
 $filter = $report.FilterCounts["filter"]
 Assert-True ($filter.Total -eq 100005 -and $filter.PositiveScl -eq 100002 -and $filter.Scl["(null)"] -eq 3) "Aggregated filter event counts must preserve their meaning."
 Assert-True ($report.ActionCounts["malwareScan|RejectPermanent"] -eq 5 -and $report.ActionUniqueMessages["malwareScan|RejectPermanent"] -eq 1 -and $report.ActionUnattributedEvents["malwareScan|RejectPermanent"] -eq 3 -and $report.ActionUnattributedEvents["other|RejectPermanent"] -eq 4) "Aggregated action counts must preserve their meaning."
+Assert-True ($script:actionRequests -eq 1) "Action totals and distinct counts must come from the same aggregate request."
 Assert-True ($report.RecalledMessages -eq 1 -and $report.UnattributedRecallCount -eq 1) "Streamed recall groups must preserve unique and unattributed counts."
 $report = Get-NspODataPeriodReportData -StartUtc $end.AddDays(-1) -EndUtc $end -TlsReport
 Assert-True (($script:tlsDirections -join ",") -eq "Incoming,Outgoing" -and $report.TlsIncoming.Tls12.Total -eq 1 -and $report.TlsOutgoing.Tls12.Total -eq 1) "Enabled TLS must query and retain both directions."
@@ -215,4 +220,13 @@ catch {
     else { throw }
 }
 Assert-True $failed "Inconsistent aggregate results must fail instead of producing incorrect counts."
+$script:inconsistentActions = $false
+$script:invalidMissingFlag = $true
+$failed = $false
+try { Get-NspODataPeriodReportData -StartUtc $end.AddDays(-1) -EndUtc $end | Out-Null }
+catch {
+    if ($_.Exception.Message -like "*inconsistent action aggregates*") { $failed = $true }
+    else { throw }
+}
+Assert-True $failed "An absent MailId availability flag must fail instead of producing incorrect counts."
 Write-Host "Report pagination tests passed."

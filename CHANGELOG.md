@@ -1,3 +1,10 @@
+## [0.9.2] - Build 20261202.2 - 2026-12-02
+
+### Stabilität der Aktionsauswertung
+- Die Zahlen der Engine-Aktionen werden einschließlich eindeutiger MailIds und Ereignissen ohne MailId in einer gemeinsamen serverseitigen OData-Abfrage ermittelt. Ein Vergleich zweier zeitlich versetzter Abfragen entfällt.
+- Dadurch wird eine mögliche Ursache für den Abbruch „OData returned inconsistent action aggregates“ bei sich während der Berichtserstellung ändernden Daten beseitigt. Ungültige oder widersprüchliche Werte innerhalb einer Abfrage werden weiterhin als Fehler gemeldet.
+- Die Zählweisen, der Inbound-Filter sowie Berichte mit und ohne Vergleich bleiben unverändert. Die Aktionsauswertung benötigt Unterstützung für OData-`compute` und `groupby`.
+
 ## [0.9.1] - Build 20261202.1 - 2026-12-02
 
 ### Berichtsdarstellung

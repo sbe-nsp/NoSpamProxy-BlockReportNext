@@ -911,8 +911,7 @@ function Get-NspODataPeriodReportData {
         "(Name eq 'ContentFiltering' and Decision eq 'RejectTemporarily')"
     ) -join " or "
     $actionFilter = "MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and ($actionTargets)"
-    $actionApply = "filter($actionFilter)/groupby((Name,Decision),aggregate(`$count as n))"
-    $attributedActionApply = "filter($actionFilter and MessageTrackSummary/MailId ne null)/groupby((Name,Decision),aggregate(`$count as n,MessageTrackSummary/MailId with countdistinct as UniqueCount))"
+    $actionApply = "filter($actionFilter)/compute(MessageTrackSummary/MailId eq null as MissingMailId)/groupby((Name,Decision,MissingMailId),aggregate(`$count as n,MessageTrackSummary/MailId with countdistinct as UniqueCount))"
     $filterApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and MessageTrackSummary/Status eq 'PermanentlyBlocked')/groupby((Name,Scl),aggregate(`$count as n))"
     $attachmentApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((MimeType,MessageTrackSummary/Status,IsQuarantined),aggregate(`$count as n))"
     $operationApply = "filter(Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((Operation/Type),aggregate(`$count as n))"
@@ -926,18 +925,8 @@ function Get-NspODataPeriodReportData {
     $actions = @{}
     $actionUniqueMessages = @{}
     $actionUnattributedEvents = @{}
-    $attributedActionEvents = @{}
     Write-NspODataProgress "Prüfaktionen"
-    Get-NspODataApplyRows "/api/message-tracking/Actions" $actionApply "Name,Decision" | ForEach-Object {
-        $row = $_
-        $name = [string](Get-NspODataProperty $row "Name")
-        $decision = [string](Get-NspODataProperty $row "Decision")
-        if (-not $name) { $name = "(unknown action)" }
-        if (-not $decision) { $decision = "(unknown decision)" }
-        $key = "$name|$decision"
-        Add-NspCount $actions $key (Get-NspAggregateCount $row)
-    }
-    Get-NspODataApplyRows "/api/message-tracking/Actions" $attributedActionApply "Name,Decision" | ForEach-Object {
+    Get-NspODataApplyRows "/api/message-tracking/Actions" $actionApply "Name,Decision,MissingMailId" | ForEach-Object {
         $row = $_
         $name = [string](Get-NspODataProperty $row "Name")
         $decision = [string](Get-NspODataProperty $row "Decision")
@@ -946,17 +935,15 @@ function Get-NspODataPeriodReportData {
         $key = "$name|$decision"
         $eventCount = Get-NspAggregateCount $row
         $uniqueCount = Get-NspAggregateCount $row "UniqueCount"
-        if (-not $actions.ContainsKey($key) -or $uniqueCount -gt $eventCount -or
-            ($eventCount -gt 0 -and $uniqueCount -eq 0)) {
+        $missingMailId = Get-NspODataProperty $row "MissingMailId"
+        if ($missingMailId -isnot [bool] -or $uniqueCount -gt $eventCount -or
+            ($missingMailId -and $uniqueCount -ne 0) -or
+            (-not $missingMailId -and $eventCount -gt 0 -and $uniqueCount -eq 0)) {
             throw "OData returned inconsistent action aggregates."
         }
-        Add-NspCount $attributedActionEvents $key $eventCount
-        if ($uniqueCount -gt 0) { Add-NspCount $actionUniqueMessages $key $uniqueCount }
-    }
-    foreach ($key in $actions.Keys) {
-        $attributed = if ($attributedActionEvents.ContainsKey($key)) { $attributedActionEvents[$key] } else { [long]0 }
-        if ($attributed -gt $actions[$key]) { throw "OData returned inconsistent action aggregates." }
-        if ($attributed -lt $actions[$key]) { $actionUnattributedEvents[$key] = $actions[$key] - $attributed }
+        Add-NspCount $actions $key $eventCount
+        if ($missingMailId) { Add-NspCount $actionUnattributedEvents $key $eventCount }
+        elseif ($uniqueCount -gt 0) { Add-NspCount $actionUniqueMessages $key $uniqueCount }
     }
 
     $filters = @{}
