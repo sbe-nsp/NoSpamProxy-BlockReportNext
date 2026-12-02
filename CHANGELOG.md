@@ -1,3 +1,20 @@
+## [0.10.1] - Build 20261202.4 - 2026-12-02
+
+### Schnellerer Abruf von DeepFile- und Sandbox-Analysen
+- Die Detailabfragen verwenden einen absteigenden ID-Cursor (`Id desc` und `Id lt ...`) statt immer größerer Offsets mit einer zusätzlichen Datumssortierung. Spätere Seiten müssen dadurch nicht erneut alle vorhergehenden Treffer überspringen.
+- Über `$select` und eine eingeschränkte `Operation`-Erweiterung werden nur die für Zuordnung, Zeitprüfung und Analyse benötigten Felder übertragen. Die Seitengröße bleibt bei maximal 500 Vorgängen; es gibt weiterhin keine feste Seitenzahlbegrenzung.
+- Zeitraum und Inbound-Filter (`WasReceivedFromRelayServer eq false`) gelten unverändert bereits auf dem Server. Die JSON-Analyseergebnisse werden weiterhin lokal vollständig ausgewertet; dies ist keine Umstellung auf serverseitige JSON-Aggregation.
+- Alle bisherigen Kennzahlen bleiben erhalten, einschließlich mehrfacher Vorgänge pro Nachrichtentrack, bestätigter Befunde und Dateistatus. An der Berichtsdarstellung, den eigenen Logos und anderen Aggregationen ändert sich nichts.
+
+### Zuverlässigkeit und Prüfung
+- Fehlende oder ungültige Cursor-IDs, falsche Sortierung und nicht fortschreitende Seiten führen zu einem ausdrücklichen Fehler statt zu einem unvollständigen oder doppelt gezählten Bericht.
+- Serverseitige Fortsetzungslinks werden weiterhin berücksichtigt. Nach einer Fortsetzung kann der Abruf bei Bedarf am letzten erhaltenen ID-Wert weiterlaufen.
+- Regressionstests decken ID-Lücken, vollständig und teilweise gefüllte Abschlussseiten, Fortsetzungslinks sowie fehlerhafte Cursor-Antworten ab. Die Prüfungen für Inbound-Filter, Zeitgrenzen und Analyseergebnisse bleiben bestehen.
+- Im einmaligen Live-Vergleich unter PowerShell 7 sank der DeepFile-Teil von rund 61 auf 31 Sekunden, der Sandbox-Teil von rund 29 auf 17 Sekunden. Datensätze und sämtliche Analysekennzahlen wurden für aktuellen und vorherigen Zeitraum verglichen und stimmten exakt überein. Diese Messwerte sind keine allgemeine Laufzeitgarantie; Datenmenge und Serverauslastung bleiben maßgeblich.
+
+### Update
+- Keine neuen Aufrufparameter oder zusätzlichen Pakete erforderlich. Beide PowerShell-Dateien und alle drei HTML-Vorlagen gemeinsam aus dem neuen Anwenderpaket übernehmen.
+
 ## [0.10.0] - Build 20261202.3 - 2026-12-02
 
 ### Eigenes Berichtslogo

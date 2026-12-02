@@ -43,7 +43,7 @@ function New-OperationRow {
 }
 
 function Get-NspODataItems {
-    param($Path, $PageSize, $Query, $PageHandler)
+    param($Path, $PageSize, $Query, $PageHandler, [switch] $DescendingIdCursor)
     if ($script:mode -like "tls-*") {
         $incoming = $script:mode -notin @("tls-outgoing", "tls-filter-outgoing")
         $expectedPath = if ($incoming) { "/api/message-tracking/MessageTrackSummaries" } else { "/api/message-tracking/MessageDeliveryAttempts" }
@@ -98,6 +98,11 @@ function Get-NspODataItems {
     }
     if (-not $Query['$filter'].Contains(" and MessageTrackSummary/WasReceivedFromRelayServer eq false")) {
         throw "Operation records must be filtered to inbound tracks."
+    }
+    if ($script:mode -notin @("malware", "many-malware", "wrong-malware-id") -and
+        (-not $DescendingIdCursor -or $Query['$orderby'] -ne "Id desc" -or
+            $Query['$select'] -ne "Id,MessageTrackId,Created" -or $Query['$expand'] -ne 'Operation($select=Type,Data)')) {
+        throw "Analysis operations must use ID cursor pagination and select only the required fields."
     }
     if ($script:mode -eq "invalid-time") {
         New-OperationRow "one" "SandboxAnalysis" '{}' $script:end

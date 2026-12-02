@@ -295,10 +295,15 @@ function Get-NspODataItems {
         [Parameter(Mandatory = $true)][string] $Path,
         [System.Collections.IDictionary] $Query,
         [ValidateRange(1, 500)][int] $PageSize = 500,
-        [scriptblock] $PageHandler
+        [scriptblock] $PageHandler,
+        [switch] $DescendingIdCursor
     )
 
+    if ($DescendingIdCursor -and (-not $Query -or $Query["`$apply"] -or $Query["`$orderby"] -ne "Id desc")) {
+        throw "OData ID cursor pagination requires ungrouped results ordered by Id desc."
+    }
     $skip = [long]0
+    $lastId = $null
     $nextLink = $null
     $seenNextLinks = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $seenPageBoundaries = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -323,7 +328,11 @@ function Get-NspODataItems {
                 foreach ($key in $Query.Keys) { $pageQuery[$key] = $Query[$key] }
             }
             $pageQuery["`$top"] = $PageSize
-            $pageQuery["`$skip"] = $skip
+            $pageQuery["`$skip"] = if ($DescendingIdCursor) { 0 } else { $skip }
+            if ($DescendingIdCursor -and $null -ne $lastId) {
+                $cursorFilter = "Id lt $lastId"
+                $pageQuery["`$filter"] = if ($Query["`$filter"]) { "($($Query["`$filter"])) and $cursorFilter" } else { $cursorFilter }
+            }
             $page = Invoke-NspODataRequest -Path $Path -Query $pageQuery
         }
 
@@ -331,6 +340,18 @@ function Get-NspODataItems {
             throw "OData response for '$Path' did not contain a value collection."
         }
         $pageItems = @($page.value)
+        if ($DescendingIdCursor) {
+            foreach ($item in $pageItems) {
+                $id = [long]0
+                if (-not [long]::TryParse([string](Get-NspODataProperty $item "Id"), [ref]$id)) {
+                    throw "OData ID cursor pagination for '$Path' requires an integer Id on every result."
+                }
+                if ($null -ne $lastId -and $id -ge $lastId) {
+                    throw "OData ID cursor pagination for '$Path' did not return strictly descending Id values."
+                }
+                $lastId = $id
+            }
+        }
         $boundaryKeys = $groupKeys
         if ($pageItems.Count -gt 0 -and $checkEntityId -and
             $null -ne (Get-NspODataProperty $pageItems[0] "Id") -and
@@ -598,11 +619,12 @@ function Get-NspOperationRecords {
     $from = ConvertTo-NspODataDate $StartUtc
     $to = ConvertTo-NspODataDate $EndUtc
     $filter = "Operation/Type eq '$OperationType' and Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary')"
-    Get-NspODataItems -Path "/api/message-tracking/MessageOperations" -PageSize 500 `
+    Get-NspODataItems -Path "/api/message-tracking/MessageOperations" -PageSize 500 -DescendingIdCursor `
         -Query @{
             "`$filter" = $filter
-            "`$expand" = "Operation"
-            "`$orderby" = "Created desc,Id desc"
+            "`$select" = "Id,MessageTrackId,Created"
+            "`$expand" = "Operation(`$select=Type,Data)"
+            "`$orderby" = "Id desc"
         } | ForEach-Object {
         $row = $_
         $operation = Get-NspODataProperty $row "Operation"

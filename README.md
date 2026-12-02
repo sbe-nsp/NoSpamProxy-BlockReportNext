@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.0/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.0/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.0/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.0">Release 0.10.0</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.1">Release 0.10.1</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -153,7 +153,7 @@ Der Bericht verwendet deutsche Ortszeit: MEZ (UTC+1) im Winter und MESZ (UTC+2) 
 
 Mit `-Hours 6` umfasst der aktuelle Zeitraum dagegen die letzten sechs tatsächlich vergangenen Stunden bis zum Abrufzeitpunkt (sekundengenau); der Vergleich umfasst standardmäßig die sechs Stunden unmittelbar davor. Die Anzeige nennt für jede Zeitgrenze MEZ oder MESZ, auch bei der doppelten Stunde der Winterzeitumstellung. `-Hours` und `-Days` können nicht zusammen angegeben werden. `-NoComparison` schaltet auch hier den Vergleich ab; `-ComparisonDays` legt alternativ dessen Länge in Zeitspannen von je 24 Stunden fest. Die Zeitgrenzen sind inklusiv am Anfang und exklusiv am Ende.
 
-OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Für die Aktionsauswertung muss die API `compute` und `groupby` unterstützen. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Dafür muss die API zusätzlich `cast` und die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks oder erkennbare wiederholte Seiten führen zu einem Fehler statt zu einem unvollständigen Bericht.
+OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Sandbox- und DeepFile-Details werden mit jeweils bis zu 500 Einträgen über einen absteigenden ID-Cursor statt mit wachsendem Offset abgerufen. Dabei werden nur die benötigten Felder übertragen; Zeitraum und Inbound-Filter bleiben erhalten. Die JSON-Analyseergebnisse werden weiterhin lokal vollständig ausgewertet, einschließlich mehrfacher Vorgänge pro Nachrichtentrack. Für die Aktionsauswertung muss die API `compute` und `groupby` unterstützen. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Dafür muss die API zusätzlich `cast` und die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks, erkennbare wiederholte Seiten oder nicht streng absteigende Cursor-IDs führen zu einem Fehler statt zu einem unvollständigen Bericht.
 
 ## Voraussetzungen
 
@@ -168,7 +168,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.10.0](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.10.0/NoSpamProxy-BlockReportNext-v0.10.0-build20261202.3.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.10.1](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.10.1/NoSpamProxy-BlockReportNext-v0.10.1-build20261202.4.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -391,4 +391,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.10.0, Build 20261202.3 vom 02.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.0).
+Aktuelle Version: **0.10.1, Build 20261202.4 vom 02.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.1).

@@ -59,6 +59,40 @@ function Invoke-NspODataRequest {
                 [pscustomobject]@{ Id = $skip + 2; Name = "same" }
             ) }
         }
+        "cursor" {
+            $expectedFilter = if ($script:requests -eq 1) { $script:cursorFilter } else { "($script:cursorFilter) and Id lt $script:previousCursor" }
+            if ($Query['$filter'] -ne $expectedFilter -or $Query['$skip'] -ne 0 -or
+                $Query['$orderby'] -ne "Id desc" -or $Query['$top'] -ne 2) {
+                throw "Cursor requests must retain the original filter and seek from the last ID without an offset."
+            }
+            if ($script:consumed -ne [Math]::Min(($script:requests - 1) * 2, $script:cursorTotal)) {
+                throw "Cursor pages were not consumed before requesting the next page."
+            }
+            $ids = @(9000000000L, 8000000000L, 1009L, 700L, 500L, 200L, 1L) | Select-Object -First $script:cursorTotal
+            if ($script:requests -gt 1) { $ids = @($ids | Where-Object { $_ -lt $script:previousCursor }) }
+            $values = @($ids | Select-Object -First 2 | ForEach-Object { [pscustomobject]@{ Id = $_ } })
+            if ($values.Count -gt 0) { $script:previousCursor = $values[-1].Id }
+            return [pscustomobject]@{ value = $values }
+        }
+        "cursor-nextlink" {
+            switch ($script:requests) {
+                1 { return [pscustomobject]@{ value = @([pscustomobject]@{ Id = 20 }); '@odata.nextLink' = '/cursor-next' } }
+                2 {
+                    if ($Path -ne '/cursor-next') { throw "Cursor pagination must honor server continuation links." }
+                    return [pscustomobject]@{ value = @([pscustomobject]@{ Id = 10 }, [pscustomobject]@{ Id = 5 }) }
+                }
+                3 {
+                    if ($Query['$filter'] -ne "($script:cursorFilter) and Id lt 5" -or $Query['$skip'] -ne 0) {
+                        throw "Cursor pagination must resume after the last ID returned by a continuation link."
+                    }
+                    return [pscustomobject]@{ value = @([pscustomobject]@{ Id = 1 }) }
+                }
+                default { throw "Unexpected cursor request." }
+            }
+        }
+        "cursor-invalid" {
+            return [pscustomobject]@{ value = $script:invalidCursorItems }
+        }
         "report" {
             $inboundField = switch ($Path) {
                 "/api/message-tracking/MessageTrackSummaries" { "WasReceivedFromRelayServer" }
@@ -177,6 +211,40 @@ $script:mode = "distinct-id"
 $script:requests = 0
 $results = @(Get-NspODataItems -Path "/entities" -PageSize 2 -Query @{ "`$orderby" = "Name,Id" })
 Assert-True ($results.Count -eq 4 -and $script:requests -eq 3) "Different entities with identical names must not be mistaken for repeated pages."
+
+$script:mode = "cursor"
+$script:cursorFilter = "Type eq 'DeepFileAnalysis' and (State eq 'Ready' or State eq 'Done')"
+$cursorQuery = @{ '$filter' = $script:cursorFilter; '$orderby' = "Id desc" }
+foreach ($total in @(6, 7)) {
+    $script:requests = 0
+    $script:consumed = 0
+    $script:cursorTotal = $total
+    $results = @(Get-NspODataItems -Path "/cursor" -PageSize 2 -Query $cursorQuery -DescendingIdCursor |
+        ForEach-Object { $script:consumed++; $_.Id })
+    $expected = @(9000000000L, 8000000000L, 1009L, 700L, 500L, 200L, 1L) | Select-Object -First $total
+    Assert-True (($results -join ",") -eq ($expected -join ",") -and $script:requests -eq 4) "Cursor pagination must stream every ID across gaps, including partial and exactly full final pages."
+    Assert-True ($cursorQuery['$filter'] -eq $script:cursorFilter -and -not $cursorQuery.ContainsKey('$skip')) "Cursor pagination must not mutate the caller's query."
+}
+$script:mode = "cursor-nextlink"
+$script:requests = 0
+$results = @(Get-NspODataItems -Path "/cursor" -PageSize 2 -Query $cursorQuery -DescendingIdCursor)
+Assert-True (($results.Id -join ",") -eq "20,10,5,1" -and $script:requests -eq 3) "Cursor pagination must follow short continuation pages and then resume from their last ID."
+
+$script:mode = "cursor-invalid"
+foreach ($testCase in @(
+        @{ Items = @([pscustomobject]@{ Other = 1 }); Error = "*requires an integer Id*"; Requests = 1 },
+        @{ Items = @([pscustomobject]@{ Id = 1.5 }); Error = "*requires an integer Id*"; Requests = 1 },
+        @{ Items = @([pscustomobject]@{ Id = 5 }, [pscustomobject]@{ Id = 6 }); Error = "*strictly descending*"; Requests = 1 },
+        @{ Items = @([pscustomobject]@{ Id = 5 }, [pscustomobject]@{ Id = 5 }); Error = "*strictly descending*"; Requests = 1 },
+        @{ Items = @([pscustomobject]@{ Id = 5 }, [pscustomobject]@{ Id = 4 }); Error = "*strictly descending*"; Requests = 2 }
+    )) {
+    $script:requests = 0
+    $script:invalidCursorItems = $testCase.Items
+    $failed = $false
+    try { Get-NspODataItems -Path "/cursor" -PageSize 2 -Query $cursorQuery -DescendingIdCursor | Out-Null }
+    catch { if ($_.Exception.Message -like $testCase.Error) { $failed = $true } else { throw } }
+    Assert-True ($failed -and $script:requests -eq $testCase.Requests) "Invalid IDs, incorrect ordering and ignored cursor filters must fail explicitly."
+}
 
 function Get-NspMalwareRejectEvidence { param($StartUtc, $EndUtc) return @{} }
 function Get-NspAnalysisEvidence { param($OperationType, $StartUtc, $EndUtc) return @{} }
