@@ -1,3 +1,21 @@
+## [0.10.2] - Build 20261202.5 - 2026-12-02
+
+### URL-Aufrufe: langsamere und fehlschlagende Abfrage ersetzt
+- Für die Kennzahl „Klicks mit bösartiger Bewertung“ zählt die API jetzt ausschließlich Aufrufe mit `IsMalicious eq true`. Die bisherige Gruppierung aller URL-Aufrufstatus einschließlich nicht angezeigter Werte entfällt.
+- Die Zählung bleibt vollständig serverseitig. Zeitgrenzen gelten unverändert für `UrlVisits.VisitedOn`, Start inklusive und Ende exklusive; nur Klicks mit einem zugeordneten Inbound-Track (`Url/MessageTrackSummary/WasReceivedFromRelayServer eq false`) werden berücksichtigt.
+- Die Änderung gilt sowohl für `-Hours` und `-NoComparison` als auch für Tagesberichte mit Vergleich. Die angezeigte Kennzahl und die Abgrenzung zu gesehenen URLs bleiben unverändert; eine fehlschlagende Abfrage wird nicht durch Nullwerte ersetzt.
+- Auf dem betroffenen Testsystem ließ sich der HTTP-500-Fehler der bisherigen 14-Tage-Gruppierung reproduzieren, auch nach Wiederholungen. Im 22-Stunden-Vergleich sank die Abfragezeit von rund 25 Sekunden auf 0,3 Sekunden bei identischem Ergebnis. Die neue Zählung wurde zusätzlich für aktuelle und vorherige Zeiträume anhand einzeln abgefragter relevanter Klicks geprüft. Laufzeiten hängen weiterhin von Datenmenge und API-Server ab.
+
+### Umgang mit vorübergehenden Serverfehlern
+- OData-Datenabfragen mit HTTP 500 werden nach 2 und gegebenenfalls 4 Sekunden wiederholt. Es wird exakt dieselbe lesende Abfrage erneut gesendet, ohne den Zeitraum zu verschieben oder eine Seite doppelt zu übernehmen.
+- Jede Wiederholung erzeugt eine sichtbare Warnung. Auch Warnungen aus der Fortschrittsanzeige werden an die aufrufende Konsole weitergegeben, einschließlich Warnungen vor einem abschließenden Fehler.
+- Nach drei fehlgeschlagenen Serverversuchen wird weiterhin mit Fehler abgebrochen. Die einmalige Token-Erneuerung bei HTTP 401 ist unabhängig davon begrenzt; andere HTTP-Fehler und ungültige JSON-Antworten werden nicht auf diese Weise wiederholt.
+
+### Prüfung und Update
+- Regressionstests prüfen die direkte serverseitige Klickzählung, die unveränderten Inbound- und Zeitraumfilter, erfolgreiche und ausgeschöpfte Wiederholungen, Token-Erneuerung sowie die Weitergabe von Warnungen.
+- Die DeepFile-/Sandbox-Optimierung und die Einbindung eigener Logos bleiben erhalten. Keine neuen Aufrufparameter oder zusätzlichen Pakete erforderlich.
+- Beide PowerShell-Dateien und alle drei HTML-Vorlagen gemeinsam aus dem neuen Anwenderpaket übernehmen.
+
 ## [0.10.1] - Build 20261202.4 - 2026-12-02
 
 ### Schnellerer Abruf von DeepFile- und Sandbox-Analysen

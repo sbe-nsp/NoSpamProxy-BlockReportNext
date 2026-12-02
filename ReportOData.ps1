@@ -126,6 +126,7 @@ function Get-NspODataReportDataWithProgress {
                     $status = $record.StatusDescription
                 }
             }
+            foreach ($warning in $worker.Streams.Warning.ReadAll()) { Write-Warning $warning.Message }
             Write-NspReportProgress -Status $status -Stopwatch $Stopwatch
             if (-not $async.IsCompleted) { [void]$async.AsyncWaitHandle.WaitOne(1000) }
         } while (-not $async.IsCompleted)
@@ -136,8 +137,11 @@ function Get-NspODataReportDataWithProgress {
         return $result[0]
     }
     finally {
-        if ($null -ne $async -and -not $async.IsCompleted) { $worker.Stop() }
-        $worker.Dispose()
+        try {
+            if ($null -ne $async -and -not $async.IsCompleted) { $worker.Stop() }
+            foreach ($warning in $worker.Streams.Warning.ReadAll()) { Write-Warning $warning.Message }
+        }
+        finally { $worker.Dispose() }
     }
 }
 
@@ -252,7 +256,10 @@ function Invoke-NspODataRequest {
         }
     }
 
-    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+    $tokenRenewed = $false
+    $serverRetries = 0
+    $retryDelays = @(2, 4)
+    while ($true) {
         $token = Get-NspODataToken
         try {
             $accept = if ($RawMetadata) { "application/xml" } else { "application/json" }
@@ -262,9 +269,10 @@ function Invoke-NspODataRequest {
         }
         catch {
             $statusCode = Get-NspHttpStatusCode $_
-            if ($statusCode -eq 401 -and $attempt -eq 0) {
+            if ($statusCode -eq 401 -and -not $tokenRenewed) {
                 $script:NspODataToken = $null
                 $script:NspODataTokenExpiry = [DateTimeOffset]::MinValue
+                $tokenRenewed = $true
                 continue
             }
             if ($statusCode -eq 401) {
@@ -272,6 +280,13 @@ function Invoke-NspODataRequest {
             }
             if ($statusCode -eq 403) {
                 throw "NoSpamProxy denied access to OData resource '$Path' (HTTP 403)."
+            }
+            if ($statusCode -eq 500 -and $serverRetries -lt $retryDelays.Count) {
+                $delaySeconds = $retryDelays[$serverRetries]
+                $serverRetries++
+                Write-Warning "OData request for '$Path' failed (HTTP 500); retry $serverRetries of $($retryDelays.Count) in $delaySeconds seconds."
+                Start-Sleep -Seconds $delaySeconds
+                continue
             }
             if ($statusCode -gt 0) {
                 throw "OData request for '$Path' failed (HTTP $statusCode)."
@@ -286,8 +301,6 @@ function Invoke-NspODataRequest {
         try { return $response.Content | ConvertFrom-Json -ErrorAction Stop }
         catch { throw "OData response for '$Path' contained invalid JSON." }
     }
-
-    throw "NoSpamProxy OData request did not complete."
 }
 
 function Get-NspODataItems {
@@ -937,7 +950,7 @@ function Get-NspODataPeriodReportData {
     $filterApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary') and MessageTrackSummary/Status eq 'PermanentlyBlocked')/groupby((Name,Scl),aggregate(`$count as n))"
     $attachmentApply = "filter(MessageTrackSummary/Sent ge $from and MessageTrackSummary/Sent lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((MimeType,MessageTrackSummary/Status,IsQuarantined),aggregate(`$count as n))"
     $operationApply = "filter(Created ge $from and Created lt $to and $(Get-NspInboundFilter 'MessageTrackSummary'))/groupby((Operation/Type),aggregate(`$count as n))"
-    $visitApply = "filter(VisitedOn ge $from and VisitedOn lt $to and $(Get-NspInboundFilter 'Url/MessageTrackSummary'))/groupby((IsMalicious),aggregate(`$count as n))"
+    $visitApply = "filter(VisitedOn ge $from and VisitedOn lt $to and $(Get-NspInboundFilter 'Url/MessageTrackSummary') and IsMalicious eq true)/aggregate(`$count as n)"
 
     $recallApply = "filter(Sent ge $from and Sent lt $to and $(Get-NspInboundFilter) and WasRecalled eq true)/groupby((MailId),aggregate(`$count as n))"
 
@@ -998,7 +1011,7 @@ function Get-NspODataPeriodReportData {
     Write-NspODataProgress "Analyseoperationen"
     $operationRows = @(Get-NspODataApplyRows "/api/message-tracking/MessageOperations" $operationApply "Operation/Type")
     Write-NspODataProgress "URL-Aufrufe"
-    $visitRows = @(Get-NspODataApplyRows "/api/message-tracking/UrlVisits" $visitApply "IsMalicious")
+    $maliciousVisitCount = Get-NspSingleAggregateCount "/api/message-tracking/UrlVisits" $visitApply
     $recalledCount = [long]0
     $unattributedRecallCount = [long]0
     Write-NspODataProgress "Zurückgerufene Nachrichten"
@@ -1062,14 +1075,6 @@ function Get-NspODataPeriodReportData {
         Add-NspCount $operationCounts $type (Get-NspAggregateCount $row)
     }
 
-    $visitCounts = @{ True = [long]0; False = [long]0; Null = [long]0 }
-    foreach ($row in $visitRows) {
-        $key = [string](Get-NspODataProperty $row "IsMalicious")
-        if ($key -eq "True") { $visitCounts.True += Get-NspAggregateCount $row }
-        elseif ($key -eq "False") { $visitCounts.False += Get-NspAggregateCount $row }
-        else { $visitCounts.Null += Get-NspAggregateCount $row }
-    }
-
     Write-NspODataProgress "Malware-Analyse"
     $malwareEvidence = Get-NspMalwareRejectEvidence -StartUtc $StartUtc -EndUtc $EndUtc
     Write-NspODataProgress "Sandbox-Analyse"
@@ -1108,7 +1113,7 @@ function Get-NspODataPeriodReportData {
         SandboxEvidence = $sandboxEvidence
         DeepFileEvidence = $deepFileEvidence
         ObservedUrls = $observedUrls
-        UrlVisitCounts = $visitCounts
+        UrlVisitCounts = @{ True = $maliciousVisitCount }
         TlsIncoming = $tlsIncoming
         TlsOutgoing = $tlsOutgoing
     }

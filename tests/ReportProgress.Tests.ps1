@@ -21,9 +21,14 @@ $fixturePath = Join-Path $env:TEMP ("nsp-progress-test-" + [guid]::NewGuid().ToS
 $fixture = @'
 function Get-NspODataReportData {
     param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)
-    if ($ApiKey -eq "failure") { throw "fixture request failed" }
+    if ($ApiKey -eq "failure") {
+        Write-Warning "fixture request will fail"
+        throw "fixture request failed"
+    }
+    if ($ApiKey -eq "warnings") { Write-Warning "fixture retry warning before request" }
     Write-Progress -Activity "NoSpamProxy-Bericht" -Status "Aktueller Zeitraum: Sandbox-Analyse"
     Start-Sleep -Milliseconds 2300
+    if ($ApiKey -eq "warnings") { Write-Warning "fixture retry warning at completion" }
     return [pscustomobject]@{ Days = $Days; Hours = $Hours; HasDays = $PSBoundParameters.ContainsKey("Days"); HasComparisonDays = $PSBoundParameters.ContainsKey("ComparisonDays"); ComparisonDays = $ComparisonDays; NoComparison = [bool]$NoComparison; TlsReport = [bool]$TlsReport; Nested = @{ Value = 42 } }
 }
 '@
@@ -37,9 +42,12 @@ try {
     [IO.File]::WriteAllText($fixturePath, $fixture, [Text.UTF8Encoding]::new($true))
     $script:updates = [System.Collections.Generic.List[object]]::new()
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "fixture" `
-        -Days 7 -ComparisonDays 14 -TlsReport -ODataScriptPath $fixturePath -Stopwatch $clock
+    $workerWarnings = @()
+    $report = Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "warnings" `
+        -Days 7 -ComparisonDays 14 -TlsReport -ODataScriptPath $fixturePath -Stopwatch $clock `
+        -WarningVariable workerWarnings -WarningAction SilentlyContinue
     Assert-True ($report.Days -eq 7 -and $report.ComparisonDays -eq 14 -and -not $report.NoComparison -and $report.TlsReport -and $report.Nested.Value -eq 42) "Worker must forward TLS and the custom comparison and return the original report data."
+    Assert-True (($workerWarnings -join "|") -eq "fixture retry warning before request|fixture retry warning at completion") "Worker warnings must reach the caller exactly once, including warnings at completion."
     $stepUpdates = @($script:updates | Where-Object { $_.Status -eq "Aktueller Zeitraum: Sandbox-Analyse" })
     Assert-True ($stepUpdates.Count -ge 2) "A long-running request must refresh its current step."
     Assert-True (($stepUpdates[-1].Elapsed - $stepUpdates[0].Elapsed) -ge 1) "Elapsed time must advance while the request is running."
@@ -51,15 +59,18 @@ try {
     Assert-True ($report.Hours -eq 6 -and -not $report.HasDays -and -not $report.HasComparisonDays -and $report.TlsReport) "Worker must forward hours without implicit day options."
 
     $failed = $false
+    $workerWarnings = @()
     try {
         Get-NspODataReportDataWithProgress -BaseUrl "https://example.invalid" -ApiKey "failure" `
-            -Days 7 -ODataScriptPath $fixturePath -Stopwatch ([Diagnostics.Stopwatch]::StartNew()) | Out-Null
+            -Days 7 -ODataScriptPath $fixturePath -Stopwatch ([Diagnostics.Stopwatch]::StartNew()) `
+            -WarningVariable workerWarnings -WarningAction SilentlyContinue | Out-Null
     }
     catch {
         if ($_.Exception.Message -like "*fixture request failed*") { $failed = $true }
         else { throw }
     }
     Assert-True $failed "Worker failures must be surfaced to the caller."
+    Assert-True (($workerWarnings -join "|") -eq "fixture request will fail") "Warnings must remain visible when the worker fails."
 
     function Get-NspODataReportData {
         param($BaseUrl, $ApiKey, $Days, $Hours, $ComparisonDays, [switch] $NoComparison, [switch] $TlsReport)

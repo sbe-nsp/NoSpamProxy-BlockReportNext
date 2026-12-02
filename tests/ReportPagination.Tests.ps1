@@ -3,6 +3,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root "ReportOData.ps1")
+$originalRequest = (Get-Item Function:\Invoke-NspODataRequest).ScriptBlock
 
 function Assert-True {
     param([bool] $Condition, [string] $Message)
@@ -130,6 +131,13 @@ function Invoke-NspODataRequest {
                     [pscustomobject]@{ Name = "filter"; Scl = 2; n = 2 },
                     [pscustomobject]@{ Name = "filter"; Scl = $null; n = 3 }
                 ) }
+            }
+            if ($Path -eq "/api/message-tracking/UrlVisits") {
+                if ($Query['$apply'] -notmatch '^filter\(VisitedOn ge .+ and VisitedOn lt .+ and .+ and IsMalicious eq true\)/aggregate\(\$count as n\)$' -or
+                    $Query.ContainsKey('$orderby')) {
+                    throw "URL visits must count only malicious inbound clicks on the server, without grouping all click statuses."
+                }
+                return [pscustomobject]@{ value = @([pscustomobject]@{ n = 7 }) }
             }
             if ($Path -eq "/api/message-tracking/MessageTrackSummaries" -and $Query["`$apply"] -match "groupby\(\(MailId\)") {
                 $script:inboundRecall = $true
@@ -274,6 +282,7 @@ foreach ($entity in @("MessageTrackSummaries", "Actions", "Filters", "Attachment
 Assert-True $script:inboundRecall "Recall groups must be queried with the inbound filter."
 $filter = $report.FilterCounts["filter"]
 Assert-True ($filter.Total -eq 100005 -and $filter.PositiveScl -eq 100002 -and $filter.Scl["(null)"] -eq 3) "Aggregated filter event counts must preserve their meaning."
+Assert-True ($report.UrlVisitCounts.True -eq 7) "The report must retain the server's malicious inbound click count."
 Assert-True ($report.ActionCounts["malwareScan|RejectPermanent"] -eq 5 -and $report.ActionUniqueMessages["malwareScan|RejectPermanent"] -eq 1 -and $report.ActionUnattributedEvents["malwareScan|RejectPermanent"] -eq 3 -and $report.ActionUnattributedEvents["other|RejectPermanent"] -eq 4) "Aggregated action counts must preserve their meaning."
 Assert-True ($script:actionRequests -eq 1) "Action totals and distinct counts must come from the same aggregate request."
 Assert-True ($report.RecalledMessages -eq 1 -and $report.UnattributedRecallCount -eq 1) "Streamed recall groups must preserve unique and unattributed counts."
@@ -297,4 +306,75 @@ catch {
     else { throw }
 }
 Assert-True $failed "An absent MailId availability flag must fail instead of producing incorrect counts."
+
+Set-Item -Path Function:\Invoke-NspODataRequest -Value $originalRequest
+function Invoke-WebRequest {
+    param($Uri, $Method, $Headers, [switch] $UseBasicParsing, $TimeoutSec)
+    if ($Uri -like "*/api/identity-service/account/login/pat") {
+        $script:tokenLogins++
+        return [pscustomobject]@{ Content = '{"token":"renewed-fixture"}' }
+    }
+    $script:requestUrls.Add([string]$Uri)
+    $script:requestTokens.Add([string]$Headers.Authorization)
+    if ($script:requestUrls.Count -gt $script:requestStatuses.Count) { throw "Unexpected extra HTTP attempt." }
+    $status = $script:requestStatuses[$script:requestUrls.Count - 1]
+    if ($status -ne 200) {
+        $exception = [Exception]::new("Fixture HTTP failure.")
+        $exception | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = $status })
+        throw $exception
+    }
+    return [pscustomobject]@{ Content = $script:responseContent }
+}
+function Start-Sleep {
+    param([int] $Seconds)
+    $script:retrySleeps.Add($Seconds)
+}
+
+foreach ($testCase in @(
+        @{ Statuses = @(500, 200); Delays = @(2); Logins = 0; Error = $null },
+        @{ Statuses = @(500, 500, 500); Delays = @(2, 4); Logins = 0; Error = "*HTTP 500*" },
+        @{ Statuses = @(500, 401, 500, 200); Delays = @(2, 4); Logins = 1; Error = $null },
+        @{ Statuses = @(401, 401); Delays = @(); Logins = 1; Error = "*rejected the renewed OData token*HTTP 401*" },
+        @{ Statuses = @(400); Delays = @(); Logins = 0; Error = "*HTTP 400*" },
+        @{ Statuses = @(403); Delays = @(); Logins = 0; Error = "*denied access*HTTP 403*" },
+        @{ Statuses = @(200); Delays = @(); Logins = 0; Error = "*contained invalid JSON*" }
+    )) {
+    Initialize-NspOData -BaseUrl "https://example.invalid" -ApiKey "fixture"
+    $script:NspODataToken = "initial-fixture"
+    $script:NspODataTokenExpiry = [DateTimeOffset]::UtcNow.AddMinutes(55)
+    $script:requestUrls = [Collections.Generic.List[string]]::new()
+    $script:requestTokens = [Collections.Generic.List[string]]::new()
+    $script:retrySleeps = [Collections.Generic.List[int]]::new()
+    $script:tokenLogins = 0
+    $script:requestStatuses = $testCase.Statuses
+    $script:responseContent = if ($testCase.Error -eq "*contained invalid JSON*") { "not JSON" } else { '{"value":[{"n":3}]}' }
+    $warnings = @()
+    $results = @()
+    $failed = $false
+    try {
+        $results = @(Get-NspODataItems -Path "/api/message-tracking/UrlVisits" -Query @{
+            '$apply' = "filter(VisitedOn ge 2026-12-01T00:00:00Z and Url/MessageTrackSummary/WasReceivedFromRelayServer eq false)/groupby((IsMalicious),aggregate(`$count as n))"
+            '$orderby' = "IsMalicious"
+        } -WarningVariable warnings -WarningAction SilentlyContinue)
+    }
+    catch {
+        if ($testCase.Error -and $_.Exception.Message -like $testCase.Error) { $failed = $true }
+        else { throw }
+    }
+    if ($testCase.Error) {
+        Assert-True ($failed -and $results.Count -eq 0) "Permanent HTTP failures and invalid JSON must not produce report data."
+    }
+    else {
+        Assert-True ($results.Count -eq 1 -and $results[0].n -eq 3) "A recovered request must emit its page exactly once."
+    }
+    Assert-True ($script:requestUrls.Count -eq $testCase.Statuses.Count -and
+        ($script:retrySleeps -join ",") -eq ($testCase.Delays -join ",") -and
+        $script:tokenLogins -eq $testCase.Logins) "Server retries and token renewal must have independent, bounded budgets."
+    Assert-True (@($script:requestUrls | Select-Object -Unique).Count -eq 1) "Retries must preserve the complete original OData query."
+    Assert-True ($warnings.Count -eq $testCase.Delays.Count -and
+        @($warnings | Where-Object { [string]$_ -notlike "*UrlVisits*HTTP 500*retry*" }).Count -eq 0) "Every server retry must emit a resource-specific warning."
+    if ($testCase.Logins -gt 0) {
+        Assert-True ($script:requestTokens[-1] -eq "Bearer renewed-fixture") "A renewed token must be used for subsequent attempts."
+    }
+}
 Write-Host "Report pagination tests passed."

@@ -4,19 +4,19 @@
 
 <p align="center">
   <strong>NSP-dark (Standard)</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.2/docs/report-preview-nsp-dark.png" alt="NSP-dark: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-light</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.2/docs/report-preview-nsp-light.png" alt="NSP-light: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <strong>NSP-Classic</strong><br>
-  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.1/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
+  <img src="https://raw.githubusercontent.com/sbe-nsp/NoSpamProxy-BlockReportNext/v0.10.2/docs/report-preview-nsp-classic.png" alt="NSP-Classic: Vorschau des NoSpamProxy-Analyseberichts" width="876">
   <br>
   <sub>Alle Berichtsvorschauen enthalten ausschließlich fiktive Beispieldaten; die standardmäßig deaktivierte TLS-Auswertung ist nicht enthalten.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.1">Release 0.10.1</a> ·
+  <a href="https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.2">Release 0.10.2</a> ·
   <a href="#api-zugang-erstellen">API-Zugang erstellen</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#aufruf">Aufruf</a> ·
@@ -155,6 +155,8 @@ Mit `-Hours 6` umfasst der aktuelle Zeitraum dagegen die letzten sechs tatsächl
 
 OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Aktions- und optional angeforderte TLS-Zahlen werden auf dem Server aggregiert; Analyseoperationen werden seitenweise ausgewertet. Sandbox- und DeepFile-Details werden mit jeweils bis zu 500 Einträgen über einen absteigenden ID-Cursor statt mit wachsendem Offset abgerufen. Dabei werden nur die benötigten Felder übertragen; Zeitraum und Inbound-Filter bleiben erhalten. Die JSON-Analyseergebnisse werden weiterhin lokal vollständig ausgewertet, einschließlich mehrfacher Vorgänge pro Nachrichtentrack. Für die Aktionsauswertung muss die API `compute` und `groupby` unterstützen. Die TLS-Auswertung ist standardmäßig deaktiviert. Mit `-tlsReport` werden die gruppierten TLS-Ergebnisse seitenweise abgerufen; die Zuordnung der Cipher-Codes stammt aus den OData-Metadaten. Dafür muss die API zusätzlich `cast` und die Cipher-Enum-Metadaten unterstützen. Bei der Empfängerrangliste werden normalerweise nur für die Top 10 relevante Gruppen verarbeitet; Gleichstände an der Grenze werden vollständig berücksichtigt. Laufzeit und Speicherbedarf hängen von Datenmenge und API-Server ab. Wiederholte Fortsetzungslinks, erkennbare wiederholte Seiten oder nicht streng absteigende Cursor-IDs führen zu einem Fehler statt zu einem unvollständigen Bericht.
 
+Antwortet eine OData-Datenabfrage mit HTTP 500, wiederholt das Skript dieselbe lesende Abfrage nach 2 und gegebenenfalls 4 Sekunden. Jede Wiederholung wird als Warnung angezeigt. Nach insgesamt drei fehlgeschlagenen Serverversuchen wird der Bericht weiterhin mit Fehler abgebrochen; betroffene Daten werden weder ausgelassen noch durch Nullwerte ersetzt. Die einmalige Token-Erneuerung bei HTTP 401 bleibt davon unabhängig. Andere HTTP-Fehler und ungültige Antworten werden nicht auf diese Weise wiederholt.
+
 ## Voraussetzungen
 
 - Windows und PowerShell 5.1 oder neuer.
@@ -168,7 +170,7 @@ OData-Ergebnisse werden ohne feste Seitenzahlbegrenzung abgerufen. Filter-, Akti
 
 ## Installation
 
-Das [Anwenderpaket 0.10.1](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.10.1/NoSpamProxy-BlockReportNext-v0.10.1-build20261202.4.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
+Das [Anwenderpaket 0.10.2](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/download/v0.10.2/NoSpamProxy-BlockReportNext-v0.10.2-build20261202.5.zip) herunterladen und entpacken. Es enthält die zwei PowerShell-Dateien, alle drei HTML-Vorlagen, die README und den Lizenztext.
 
 Alternativ den `master`-Branch klonen:
 
@@ -374,7 +376,7 @@ Für geplante Ausführungen müssen die eigene OData-Basis-URL und die SMTP-Para
 - Aktionen und Filter werden als Ereignisse gezählt; eindeutige `MailId`-Werte werden getrennt ausgewiesen. Diese Werte sind nicht additiv als Nachrichtensumme zu interpretieren.
 - Die Attachment-Entität enthält `MimeType`, `IsQuarantined` und die verknüpfte Nachricht, aber keinen anhangspezifischen ContentFiltering-Entscheid. Temporär und permanent abgelehnte Anhänge sind daher `-`, nicht eine aus Nachrichtenereignissen abgeleitete Zahl.
 - `IsQuarantined=null` bleibt ein eigener, nicht gemeldeter Zustand und wird nicht als `false` behandelt.
-- Gesehene und als bösartig markierte URLs werden anhand ihres Hashes in Inbound-Nachrichten des jeweiligen Zeitraums eindeutig gezählt. Fehlt ein URL-Hash, erscheinen diese Zahlen als `-`. Klicks mit bösartiger Bewertung werden separat anhand von `UrlVisits.VisitedOn` gezählt; sie müssen einem Inbound-Track zugeordnet sein, aber nicht zu den im selben Zeitraum gesehenen URLs gehören. Klicks ohne zuordenbaren Track bleiben ausgeschlossen.
+- Gesehene und als bösartig markierte URLs werden anhand ihres Hashes in Inbound-Nachrichten des jeweiligen Zeitraums eindeutig gezählt. Fehlt ein URL-Hash, erscheinen diese Zahlen als `-`. Klicks mit bösartiger Bewertung werden separat anhand von `UrlVisits.VisitedOn` gezählt; sie müssen einem Inbound-Track zugeordnet sein, aber nicht zu den im selben Zeitraum gesehenen URLs gehören. Die Abfrage zählt ausschließlich `IsMalicious eq true` direkt auf dem Server, ohne alle Klickstatus zu gruppieren. Klicks ohne zuordenbaren Track bleiben ausgeschlossen.
 - Ein `Scl`-Wert oder ein Filtername allein belegt keine 32GUARDS-Zuordnung. Recall wird stattdessen anhand eindeutiger `MailId`-Werte mit `WasRecalled=true` gezählt.
 - MalwareScan-Operationen, Analyseergebnisse und tatsächliche Malware-Funde sind getrennte Größen. Malware-Kennzahlen mit identischen Werten können in einer Zeile zusammengefasst werden; bei aktiviertem Vergleich müssen die Werte in beiden Zeiträumen identisch sein. Sandbox-Funde erfordern einen expliziten `Infected`-Ergebnisstatus; unbekannte Ergebnisse zählen nicht als bestätigter Fund.
 - Werden Nachrichtentracking-Details nach Ablauf der Aufbewahrungsfrist gelöscht, fehlen die zugehörigen Analysevorgänge im Bericht. Eine `0` bei bestätigten Sandbox-Funden bedeutet daher nicht, dass im gesamten Zeitraum keine Funde aufgetreten sind.
@@ -391,4 +393,4 @@ Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE)
 
 ## Version
 
-Aktuelle Version: **0.10.1, Build 20261202.4 vom 02.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.1).
+Aktuelle Version: **0.10.2, Build 20261202.5 vom 02.12.2026**. Die Skriptversion ist im Bericht sichtbar und wird in `Get-PermanentlyBlocked.ps1` gepflegt. Die Patchnotes stehen auf der [Release-Seite](https://github.com/sbe-nsp/NoSpamProxy-BlockReportNext/releases/tag/v0.10.2).
