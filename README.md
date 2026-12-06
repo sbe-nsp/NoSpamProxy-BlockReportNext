@@ -389,7 +389,7 @@ Die API wird ausschließlich mit GET-Abfragen verwendet. API-Antworten und Empf�
 
 ## Lizenz
 
-Dieses Projekt steht unter der [GNU General Public License Version 3](./LICENSE), ausschließlich Version 3 (`GPL-3.0-only`). Die Lizenz gewährt keine zusätzlichen Markenrechte an Namen oder Logos.
+Dieses Projekt steht unter der [Apache License, Version 2.0](./LICENSE) (`Apache-2.0`). Die Lizenz gewährt keine Rechte an Marken, Namen oder Logos.
 
 ## Version
 

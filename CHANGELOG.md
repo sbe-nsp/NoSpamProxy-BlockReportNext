@@ -1,3 +1,8 @@
+## [Unreleased]
+
+### Lizenz
+- Das Projekt steht ab sofort unter der Apache License 2.0 (`Apache-2.0`) statt der GPL-3.0. `LICENSE`, README und alle SPDX-Header wurden angepasst.
+
 ## [0.10.2] - Build 20261202.5 - 2026-12-02
 
 ### URL-Aufrufe: langsamere und fehlschlagende Abfrage ersetzt
